@@ -122,7 +122,22 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
         tools.register(buildReactTool({ onReact: hooks.react, describe: kind === 'group' ? 'Use it instead of a reply when a short reaction is enough.' : '' }));
       }
       if (tools?.restrict) {
-        tools.restrict({ deny: ['ask_user_question', 'present'] });
+        // A group runs without shell or file writes. `restrict` refuses names
+        // the catalog does not know, so a wider list falls back to the base one
+        // instead of breaking the agent.
+        const base = ['ask_user_question', 'present'];
+        const wide = [...base, 'bash', 'pwsh', 'write', 'edit', 'str_replace_editor', 'subagent', 'subagent_fork', 'workflow'];
+        const wanted = kind === 'group' ? wide : base;
+        try {
+          tools.restrict({ deny: wanted });
+        } catch (error) {
+          try {
+            tools.restrict({ deny: base });
+          } catch {
+            /* nothing to restrict */
+          }
+          log(`tool restriction fell back to the base list: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     };
 

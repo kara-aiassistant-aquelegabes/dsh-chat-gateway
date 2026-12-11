@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 — 2026-12-11
+
+- Group sessions run without shell or file writes: the agent scope denies
+  `bash`, `pwsh`, `write`, `edit`, `str_replace_editor`, `subagent`,
+  `subagent_fork` and `workflow` in addition to `ask_user_question` and
+  `present`, and falls back to the base list when a catalog does not carry one
+  of those names.
+- `workspace` field: the chat sessions run in the configured directory instead
+  of the credential directory.
+
 ## 0.1.0 — 2026-12-11
 
 First release.

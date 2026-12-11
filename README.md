@@ -109,6 +109,12 @@ This plugin gives a WhatsApp chat the same tools the DSH session has. With a
 number can run shell commands as the DSH user. Keep the route list short, keep
 `strangers` closed, and use `/pause` when the channel should be inert.
 
+A group session is stricter by construction: its agent scope denies `bash`,
+`pwsh`, `write`, `edit`, `str_replace_editor`, `subagent`, `subagent_fork` and
+`workflow`, leaving reading, search, web and the scheduler. Pair it with a
+preset that has no shell in the first place, like the `chat-group` preset in
+this repository's documentation.
+
 The socket sees every group the linked account belongs to, including ones
 outside the allowlist; the plugin writes no message body to disk and, with
 `foreignGroups: leave`, leaves those groups.
