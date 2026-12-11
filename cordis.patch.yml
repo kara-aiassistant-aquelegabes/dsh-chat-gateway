@@ -1,0 +1,10 @@
+# kara-chat-gateway bundle patch.
+#
+# Inserts the plugin row. Every setting is documented by the schema in
+# src/config.js and edited on Settings > Plugins > kara-chat-gateway; the
+# values below are the shipped defaults and nothing here is personal.
+- insert:
+    - id: kara-chat-gateway
+      name: '@kara/dsh-chat-gateway'
+      config:
+        enabled: false

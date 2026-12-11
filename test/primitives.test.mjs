@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from '../src/keys.js';
+import {
+  acquireTurn,
+  clearAuthInvalid,
+  countTurns,
+  isAuthInvalid,
+  isPaused,
+  markAuthInvalid,
+  setPaused,
+} from '../src/state.js';
+import { chunkText, plainForChat } from '../src/text.js';
+
+const dir = () => {
+  const path = mkdtempSync(join(tmpdir(), 'chat-gateway-test-'));
+  return { path, cleanup: () => rmSync(path, { recursive: true, force: true }) };
+};
+
+test('session ids round-trip for a direct message and a group', () => {
+  const dm = dmSessionId('5511999999999');
+  assert.equal(dm, 'chat:whatsapp:5511999999999:5511999999999');
+  const parsed = parseGatewaySessionId(dm);
+  assert.equal(parsed?.kind, 'dm');
+  assert.equal(parsed?.channel, '5511999999999');
+  assert.equal(jidForSession(parsed), '5511999999999@s.whatsapp.net');
+
+  const group = groupSessionId('120363000000000000');
+  assert.equal(group, 'chat:whatsapp:120363000000000000:group');
+  const parsedGroup = parseGatewaySessionId(group);
+  assert.equal(parsedGroup?.kind, 'group');
+  assert.equal(jidForSession(parsedGroup), '120363000000000000@g.us');
+});
+
+test('a foreign session id is not mistaken for a gateway session', () => {
+  assert.equal(parseGatewaySessionId('random-session-id'), null);
+  assert.equal(parseGatewaySessionId('dsh:whatsapp:1:2'), null);
+  assert.equal(parseGatewaySessionId('chat:whatsapp:a'), null);
+});
+
+test('chunkText splits on lines and hard-splits a long line', () => {
+  assert.deepEqual(chunkText('a\nb', 3), ['a\nb']);
+  const chunks = chunkText('aaaa\nbbbb\ncccc', 9);
+  assert.deepEqual(chunks, ['aaaa\nbbbb', 'cccc']);
+  assert.deepEqual(chunkText('x'.repeat(10), 4), ['xxxx', 'xxxx', 'xx']);
+  assert.deepEqual(chunkText('', 10), []);
+});
+
+test('plainForChat drops code fences and heading markers', () => {
+  const out = plainForChat('```js\nconst a = 1;\n```\n## título\n| a | b |');
+  assert.equal(out.includes('```'), false);
+  assert.equal(out.includes('## '), false);
+  assert.match(out, /título/);
+  assert.match(out, /const a = 1;/);
+});
+
+test('turn counters run out at the limit and are pruned by the hour', () => {
+  const { path, cleanup } = dir();
+  try {
+    const file = join(path, 'state.json');
+    const now = new Date('2026-01-01T12:00:00Z');
+    assert.equal(acquireTurn(file, 'chat', now, 2).allowed, true);
+    assert.equal(acquireTurn(file, 'chat', now, 2).allowed, true);
+    const third = acquireTurn(file, 'chat', now, 2);
+    assert.equal(third.allowed, false);
+    assert.equal(third.count, 2);
+    assert.equal(countTurns(file, 'chat', now), 2);
+    const later = new Date('2026-01-01T13:30:00Z');
+    assert.equal(acquireTurn(file, 'chat', later, 2).allowed, true);
+    assert.equal(countTurns(file, 'chat', later), 1);
+  } finally {
+    cleanup();
+  }
+});
+
+test('pause and logged-out markers persist between reads', () => {
+  const { path, cleanup } = dir();
+  try {
+    const file = join(path, 'state.json');
+    assert.equal(isPaused(file), false);
+    setPaused(file, true);
+    assert.equal(isPaused(file), true);
+    setPaused(file, false);
+    assert.equal(isPaused(file), false);
+
+    assert.equal(isAuthInvalid(file), false);
+    markAuthInvalid(file, 'logged out');
+    assert.equal(isAuthInvalid(file), true);
+    clearAuthInvalid(file);
+    assert.equal(isAuthInvalid(file), false);
+  } finally {
+    cleanup();
+  }
+});

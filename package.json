@@ -1,0 +1,58 @@
+{
+  "name": "@kara/dsh-chat-gateway",
+  "version": "0.1.0",
+  "description": "In-process chat gateway for DeepSeek Harness: WhatsApp through Baileys, a preset per authorized JID, single-group policy with mention and reaction modes, configured from the Plugins settings page.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml",
+    "README.md",
+    "CHANGELOG.md",
+    "UPSTREAM.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4 || ~4.0.5",
+    "@deepseek-ai/dsh-agent": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/dsh-llm": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/dsh-session": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/dsh-settings": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/dsh-tools": ">=0.2.0-0 <0.2.2-0",
+    "@deepseek-ai/schemastery": "^3.19.0"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.2.1",
+    "pino": "^9.14.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kara-aiassistant-aquelegabes/dsh-chat-gateway.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "whatsapp",
+    "chat-gateway"
+  ],
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "^3.19.0"
+  }
+}

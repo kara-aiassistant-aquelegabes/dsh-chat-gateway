@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 — 2026-12-11
+
+First release.
+
+- In-process WhatsApp channel for DSH: one Baileys socket inside the `dsh web`
+  process, no sidecar and no extra port.
+- Routes as a list of `{ jid, preset, label }`: every authorized number runs
+  its own DSH preset, and the session is created with that preset mounted.
+- Single-group policy with four modes (`mention`, `react`, `always`, `off`),
+  authorized senders per group, silence window, hourly turn limit, group
+  context injection and refusal or departure from unauthorized groups.
+- Session ids are readable in the DSH Web session list:
+  `chat:whatsapp:<number>:<number>` for a direct chat and
+  `chat:whatsapp:<group-id>:group` for the group.
+- Channel-specific agent composition: a system-prompt note, a scoped
+  `whatsapp_react` tool, and a tool restriction that removes
+  `ask_user_question` and `present`.
+- Settings page form generated from the exported `Config` schema; every field
+  is volatile, so edits apply live without remounting the plugin or dropping
+  the socket.
+- Pairing by QR: rendered in the process log and written to
+  `<authDir>/qr.txt`; `pairingReset` discards the credential and starts a new
+  one.
+- Commands: `/help`, `/new`, `/ping`, `/pause`, `/resume`, `/send <path>`.
+- Images are downloaded with `downloadMediaMessage` and passed to the model as
+  an image block; other media types are announced as text.
+- 30 unit tests for routing, policy, session ids, chunking and state.

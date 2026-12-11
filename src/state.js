@@ -1,0 +1,94 @@
+/**
+ * Small durable state for the channel: pause flag, per-chat turn counters and
+ * the pairing markers. Everything lives in one JSON file under the persisted
+ * volume so a restart keeps the brake and the counters.
+ */
+
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const EMPTY = { paused: false, turns: {}, authInvalid: null, pairingStartedAt: null };
+
+/** Read the state file, falling back to an empty state. */
+export function readState(file) {
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'));
+    return { ...EMPTY, ...parsed, turns: parsed?.turns ?? {} };
+  } catch {
+    return { ...EMPTY, turns: {} };
+  }
+}
+
+/** Replace the state file atomically. */
+export function writeState(file, state) {
+  mkdirSync(dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`);
+  renameSync(temporary, file);
+}
+
+/** Merge a patch into the state file and return the result. */
+export function updateState(file, patch) {
+  const next = { ...readState(file), ...patch };
+  writeState(file, next);
+  return next;
+}
+
+/** Drop turn timestamps outside the one-hour window. */
+export function pruneTurns(timestamps, now, windowMs = 60 * 60 * 1000) {
+  const cutoff = now.getTime() - windowMs;
+  return (Array.isArray(timestamps) ? timestamps : []).filter((value) => Number(value) > cutoff);
+}
+
+/**
+ * Count one turn for a chat when it is under the limit.
+ * @returns `{ allowed, count }` where count is the number of turns in the window.
+ */
+export function acquireTurn(file, chatId, now, limit) {
+  const state = readState(file);
+  const recent = pruneTurns(state.turns[chatId], now);
+  if (recent.length >= limit) {
+    if (recent.length !== (state.turns[chatId] ?? []).length) {
+      writeState(file, { ...state, turns: { ...state.turns, [chatId]: recent } });
+    }
+    return { allowed: false, count: recent.length };
+  }
+  recent.push(now.getTime());
+  writeState(file, { ...state, turns: { ...state.turns, [chatId]: recent } });
+  return { allowed: true, count: recent.length };
+}
+
+/** Count turns for a chat inside the window without recording one. */
+export function countTurns(file, chatId, now, windowMs = 60 * 60 * 1000) {
+  return pruneTurns(readState(file).turns[chatId], now, windowMs).length;
+}
+
+/** Set the pause flag. */
+export function setPaused(file, paused) {
+  return updateState(file, { paused: Boolean(paused) });
+}
+
+/** Whether the channel is paused. */
+export function isPaused(file) {
+  return Boolean(readState(file).paused);
+}
+
+/** Record that WhatsApp logged the device out, so the plugin stops retrying. */
+export function markAuthInvalid(file, reason) {
+  return updateState(file, { authInvalid: { reason: String(reason ?? 'logged out'), at: new Date().toISOString() } });
+}
+
+/** Clear the logged-out marker after a successful pairing. */
+export function clearAuthInvalid(file) {
+  return updateState(file, { authInvalid: null });
+}
+
+/** Whether the stored credential was invalidated by WhatsApp. */
+export function isAuthInvalid(file) {
+  return Boolean(readState(file).authInvalid);
+}
+
+/** Record when the QR pairing started, for diagnostics. */
+export function markPairingStarted(file) {
+  return updateState(file, { pairingStartedAt: new Date().toISOString() });
+}

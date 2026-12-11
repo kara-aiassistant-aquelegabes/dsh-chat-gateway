@@ -1,0 +1,370 @@
+/**
+ * Configuration schema and the normalization that turns it into a runtime
+ * snapshot.
+ *
+ * The schema is the Plugin page form: the host projects every field from here,
+ * so names, defaults and descriptions are user-facing text. Every editable
+ * field is `.volatile()` because the host only applies volatile fields live;
+ * anything else would remount the plugin and drop the WhatsApp socket on each
+ * save. The plugin therefore reads values through {@link readField} at use
+ * time instead of capturing them once.
+ */
+
+import z from '@deepseek-ai/schemastery';
+
+const CLOCK = /^([01]?\d|2[0-4]):([0-5]\d)$/;
+
+/** Config schema for the Settings > Plugins form. */
+export const Config = z.object({
+  enabled: z
+    .boolean()
+    .default(false)
+    .description('Open the WhatsApp channel. Off loads the plugin in a disabled state.')
+    .volatile(),
+  authDir: z
+    .string()
+    .default('/root/.dsh/chat-gateway/whatsapp')
+    .description('Directory that holds the WhatsApp device credential, inside the persisted volume.')
+    .volatile(),
+  workspace: z
+    .string()
+    .default('')
+    .description('Working directory the chat sessions run in. Empty uses the process working directory.')
+    .volatile(),
+  pairingReset: z
+    .boolean()
+    .default(false)
+    .description('Turn on to wipe the stored credential and start a new QR pairing. Turn off afterwards.')
+    .volatile(),
+  routes: z
+    .array(
+      z.object({
+        jid: z.string().default('').description('Phone number in E.164, or the full JID.'),
+        preset: z.string().default('').description('Preset the session runs with.'),
+        label: z.string().default('').description('Short name used in logs and the session title.'),
+      }),
+    )
+    .default([])
+    .description('Authorized people, each with its own preset.')
+    .volatile(),
+  routesText: z
+    .string()
+    .default('')
+    .description('Text mirror of routes, one per line: jid=preset[|label]. Used when the list above is empty.')
+    .volatile(),
+  defaultDmPreset: z
+    .string()
+    .default('')
+    .description('Preset for an authorized JID that has no route of its own. Empty refuses the sender.')
+    .volatile(),
+  groupJid: z
+    .string()
+    .default('')
+    .description('The single authorized group. Anything else is ignored or left.')
+    .volatile(),
+  groupPreset: z.string().default('').description('Preset for the authorized group.').volatile(),
+  groupMode: z
+    .union([z.const('mention'), z.const('react'), z.const('always'), z.const('off')])
+    .default('mention')
+    .description('mention answers only when called; react only reacts after the filter matches; always answers every authorized sender; off is silence.')
+    .volatile(),
+  groupSenders: z
+    .array(z.string())
+    .default([])
+    .description('JIDs allowed to trigger a turn in the group. Empty means every route.')
+    .volatile(),
+  groupSendersText: z
+    .string()
+    .default('')
+    .description('Text mirror of groupSenders, one JID per line. Used when the list above is empty.')
+    .volatile(),
+  foreignGroups: z
+    .union([z.const('leave'), z.const('ignore')])
+    .default('leave')
+    .description('What to do with a group outside the allowlist: leave it, or stay silent.')
+    .volatile(),
+  groupContextMessages: z
+    .number()
+    .min(0)
+    .max(200)
+    .default(15)
+    .description('Recent group messages injected as context into each turn.')
+    .volatile(),
+  mediaInGroups: z
+    .boolean()
+    .default(true)
+    .description('Process images received in the authorized group.')
+    .volatile(),
+  maxTurnsPerHour: z
+    .number()
+    .min(1)
+    .max(600)
+    .default(20)
+    .description('Turns allowed per chat per hour. The brake for a busy group.')
+    .volatile(),
+  quietFrom: z.string().default('23:00').description('Silence window start, HH:MM.').volatile(),
+  quietTo: z.string().default('07:00').description('Silence window end, HH:MM.').volatile(),
+  quietExceptMentions: z
+    .boolean()
+    .default(true)
+    .description('Let a mention through during the silence window.')
+    .volatile(),
+  reactFilterKeywords: z
+    .string()
+    .default('')
+    .description('Comma-separated words that let a message pass the react filter.')
+    .volatile(),
+  strangers: z
+    .union([z.const('refuse'), z.const('ignore')])
+    .default('refuse')
+    .description('Reply with the refusal line, or stay silent, when an unauthorized JID writes.')
+    .volatile(),
+});
+
+/**
+ * Read a config field whether the loader handed back a live volatile
+ * reference or a plain value.
+ */
+export function readField(value) {
+  if (value !== null && typeof value === 'object' && typeof value.get === 'function' && !Array.isArray(value)) {
+    return value.get();
+  }
+  return value;
+}
+
+/** Keep only digits. */
+export function digitsOnly(input) {
+  return String(input ?? '').replace(/[^0-9]/g, '');
+}
+
+/** Strip a phone number to digits, rejecting lengths WhatsApp does not use. */
+export function normalizeNumber(input) {
+  const digits = digitsOnly(input);
+  if (digits.length < 8 || digits.length > 15) return null;
+  return digits;
+}
+
+/**
+ * Parse a phone number or JID.
+ * @returns `{ kind, user, jid }` where kind is 'dm' or 'group'; null when invalid.
+ */
+export function parseJid(input) {
+  const raw = String(input ?? '').trim();
+  if (!raw) return null;
+  const at = raw.indexOf('@');
+  if (at === -1) {
+    const user = normalizeNumber(raw);
+    return user ? { kind: 'dm', user, jid: `${user}@s.whatsapp.net` } : null;
+  }
+  const server = raw.slice(at + 1).toLowerCase();
+  // A device suffix (":12") belongs to the linked device, not to the account.
+  const user = digitsOnly(raw.slice(0, at).split(':')[0]);
+  if (!user) return null;
+  if (server === 'g.us') {
+    // Group ids are numeric and longer than a phone number.
+    if (user.length < 8 || user.length > 30) return null;
+    return { kind: 'group', user, jid: `${user}@g.us` };
+  }
+  if (server === 's.whatsapp.net' || server === 'c.us') {
+    if (user.length < 8 || user.length > 15) return null;
+    return { kind: 'dm', user, jid: `${user}@s.whatsapp.net` };
+  }
+  return null;
+}
+
+/**
+ * Parse the text mirror: one `jid=preset[|label]` per line, `#` starts a comment.
+ * @returns `{ routes, problems }`.
+ */
+export function parseRouteLines(text) {
+  const routes = [];
+  const problems = [];
+  for (const rawLine of String(text ?? '').split('\n')) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) {
+      problems.push(`route "${line}" has no "="`);
+      continue;
+    }
+    const left = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1);
+    const [presetPart, labelPart] = value.split('|');
+    const parsed = parseJid(left);
+    const preset = String(presetPart ?? '').trim();
+    if (!parsed) {
+      problems.push(`route "${left}" has an invalid JID`);
+      continue;
+    }
+    if (parsed.kind !== 'dm') {
+      problems.push(`route "${left}" is a group; the group goes in its own field`);
+      continue;
+    }
+    if (!preset) {
+      problems.push(`route "${left}" has no preset`);
+      continue;
+    }
+    routes.push({ ...parsed, preset, label: String(labelPart ?? '').trim() });
+  }
+  return { routes, problems };
+}
+
+/** Parse the group-sender text mirror: one JID or number per line. */
+export function parseJidList(text) {
+  const users = [];
+  const problems = [];
+  for (const rawLine of String(text ?? '').split('\n')) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const parsed = parseJid(line);
+    if (!parsed) {
+      problems.push(`sender "${line}" is not a valid JID`);
+      continue;
+    }
+    users.push(parsed.user);
+  }
+  return { users, problems };
+}
+
+/** Parse `HH:MM` into minutes of the day, or null. */
+export function parseClock(value) {
+  const match = CLOCK.exec(String(value ?? '').trim());
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Whether a date falls inside the silence window, handling windows that cross midnight. */
+export function inQuietHours(date, quiet) {
+  if (!quiet || quiet.from === null || quiet.to === null || quiet.from === quiet.to) return false;
+  const minutes = date.getHours() * 60 + date.getMinutes();
+  return quiet.from < quiet.to
+    ? minutes >= quiet.from && minutes < quiet.to
+    : minutes >= quiet.from || minutes < quiet.to;
+}
+
+/**
+ * Turn raw config into an immutable runtime snapshot with validated routes and
+ * a normalized group policy.
+ */
+export function resolveConfig(raw = {}) {
+  const problems = [];
+  const field = (key, fallback) => {
+    const value = readField(raw?.[key]);
+    return value === undefined || value === null ? fallback : value;
+  };
+
+  const routes = [];
+  const seen = new Set();
+  const structured = field('routes', []);
+  if (Array.isArray(structured)) {
+    for (const entry of structured) {
+      const rawJid = readField(entry?.jid);
+      const parsed = parseJid(rawJid);
+      const preset = String(readField(entry?.preset) ?? '').trim();
+      const label = String(readField(entry?.label) ?? '').trim();
+      if (!parsed) {
+        if (String(rawJid ?? '').trim()) problems.push(`route "${String(rawJid).trim()}" has an invalid JID`);
+        continue;
+      }
+      if (parsed.kind !== 'dm') {
+        problems.push(`route "${parsed.user}" is a group; groups use groupJid`);
+        continue;
+      }
+      if (!preset) {
+        problems.push(`route "${parsed.user}" has no preset`);
+        continue;
+      }
+      if (seen.has(parsed.user)) {
+        problems.push(`route "${parsed.user}" is duplicated; the first one wins`);
+        continue;
+      }
+      seen.add(parsed.user);
+      routes.push({ ...parsed, preset, label });
+    }
+  }
+  if (routes.length === 0) {
+    const parsed = parseRouteLines(field('routesText', ''));
+    for (const route of parsed.routes) {
+      if (seen.has(route.user)) continue;
+      seen.add(route.user);
+      routes.push(route);
+    }
+    problems.push(...parsed.problems);
+  }
+
+  const groupJid = parseJid(field('groupJid', ''));
+  if (!groupJid) {
+    if (String(field('groupJid', '')).trim()) problems.push(`groupJid "${field('groupJid', '')}" is not a valid JID`);
+  } else if (groupJid.kind !== 'group') {
+    problems.push(`groupJid "${groupJid.user}" is not a group JID`);
+  }
+
+  const senderUsers = [];
+  const structuredSenders = field('groupSenders', []);
+  if (Array.isArray(structuredSenders)) {
+    for (const entry of structuredSenders) {
+      const parsed = parseJid(readField(entry));
+      if (parsed) senderUsers.push(parsed.user);
+      else if (String(readField(entry) ?? '').trim()) problems.push(`group sender "${String(readField(entry)).trim()}" is invalid`);
+    }
+  }
+  if (senderUsers.length === 0) {
+    const parsed = parseJidList(field('groupSendersText', ''));
+    senderUsers.push(...parsed.users);
+    problems.push(...parsed.problems);
+  }
+
+  const quietFrom = parseClock(field('quietFrom', '23:00'));
+  const quietTo = parseClock(field('quietTo', '07:00'));
+  if (quietFrom === null || quietTo === null) {
+    problems.push('quiet hours are invalid; the silence window is disabled');
+  }
+
+  const keywords = String(field('reactFilterKeywords', ''))
+    .split(',')
+    .map((word) => word.trim().toLowerCase())
+    .filter(Boolean);
+
+  return {
+    enabled: Boolean(field('enabled', false)),
+    authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
+    workspace: String(field('workspace', '')).trim(),
+    pairingReset: Boolean(field('pairingReset', false)),
+    defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
+    strangers: field('strangers', 'refuse') === 'ignore' ? 'ignore' : 'refuse',
+    routes,
+    routeByUser: new Map(routes.map((route) => [route.user, route])),
+    group: {
+      jid: groupJid && groupJid.kind === 'group' ? groupJid : null,
+      preset: String(field('groupPreset', '')).trim(),
+      mode: ['mention', 'react', 'always', 'off'].includes(field('groupMode', 'mention')) ? field('groupMode', 'mention') : 'mention',
+      senders: senderUsers.length > 0 ? new Set(senderUsers) : new Set(routes.map((route) => route.user)),
+      foreign: field('foreignGroups', 'leave') === 'ignore' ? 'ignore' : 'leave',
+      contextMessages: Number(field('groupContextMessages', 15)) || 0,
+      media: Boolean(field('mediaInGroups', true)),
+      maxTurnsPerHour: Number(field('maxTurnsPerHour', 20)) || 20,
+      quiet: {
+        from: quietFrom,
+        to: quietTo,
+        exceptMentions: Boolean(field('quietExceptMentions', true)),
+      },
+      reactKeywords: keywords,
+    },
+    problems,
+  };
+}
+
+/** Route for a DM sender, falling back to the configured default preset. */
+export function routeFor(snapshot, user) {
+  const route = snapshot.routeByUser.get(user);
+  if (route) return route;
+  if (snapshot.defaultDmPreset) {
+    return { kind: 'dm', user, jid: `${user}@s.whatsapp.net`, preset: snapshot.defaultDmPreset, label: '' };
+  }
+  return null;
+}
+
+/** Whether a group sender may trigger a turn. */
+export function groupSenderAllowed(snapshot, user) {
+  return snapshot.group.senders.has(user);
+}

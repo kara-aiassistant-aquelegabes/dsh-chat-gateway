@@ -1,0 +1,99 @@
+/**
+ * Inbound policy: the single place that decides whether a WhatsApp message
+ * becomes a turn, which preset it runs with, and why a message was dropped.
+ *
+ * Pure functions only. The driver feeds the normalized facts and the bridge
+ * acts on the decision, so the rules stay testable without a socket.
+ */
+
+import { groupSenderAllowed, inQuietHours, routeFor } from './config.js';
+
+/** Does the message call this account: mention, reply to it, or typed @number. */
+export function isMention({ text = '', mentioned = [], replyToUser = null, ownUser }) {
+  if (!ownUser) return false;
+  if (mentioned.includes(ownUser)) return true;
+  if (replyToUser && replyToUser === ownUser) return true;
+  const pattern = new RegExp(`(^|[^0-9])@?${ownUser}(?![0-9])`);
+  return pattern.test(text);
+}
+
+/** Does the message pass the cheap react filter, so a turn is worth spending. */
+export function matchesReactFilter({ text = '', mention = false, keywords = [] }) {
+  if (mention) return true;
+  const value = String(text ?? '');
+  if (value.includes('?')) return true;
+  const lower = value.toLowerCase();
+  return keywords.some((keyword) => keyword.length > 0 && lower.includes(keyword));
+}
+
+/**
+ * Decide what to do with one inbound message.
+ *
+ * @param {object} input
+ * @param {object} input.snapshot resolved config
+ * @param {'dm'|'group'} input.kind
+ * @param {string} input.chatUser chat or account id (digits)
+ * @param {string} input.senderUser sender id (digits)
+ * @param {string} input.ownUser the bot's own number
+ * @param {string} [input.text]
+ * @param {string[]} [input.mentioned]
+ * @param {string|null} [input.replyToUser]
+ * @param {Date} input.now
+ * @param {number} [input.turnsThisHour]
+ * @returns {{ action: 'turn'|'ignore'|'refuse'|'leave', preset?: string, reason: string, reactOnly?: boolean, mediaAllowed?: boolean }}
+ */
+export function decideInbound({
+  snapshot,
+  kind,
+  chatUser,
+  senderUser,
+  ownUser,
+  text = '',
+  mentioned = [],
+  replyToUser = null,
+  now = new Date(),
+  turnsThisHour = 0,
+}) {
+  const mention = isMention({ text, mentioned, replyToUser, ownUser });
+
+  if (kind === 'dm') {
+    const route = routeFor(snapshot, senderUser);
+    if (!route) {
+      return { action: snapshot.strangers === 'ignore' ? 'ignore' : 'refuse', reason: 'sender is not authorized' };
+    }
+    return { action: 'turn', preset: route.preset, reason: 'authorized direct message', mediaAllowed: true };
+  }
+
+  const group = snapshot.group;
+  if (!group.jid || group.jid.user !== chatUser) {
+    return { action: group.foreign === 'leave' ? 'leave' : 'ignore', reason: 'group is not authorized' };
+  }
+  if (!groupSenderAllowed(snapshot, senderUser)) {
+    return { action: 'ignore', reason: 'sender is not authorized in this group' };
+  }
+  if (!group.preset) {
+    return { action: 'ignore', reason: 'group has no preset configured' };
+  }
+  if (group.mode === 'off') {
+    return { action: 'ignore', reason: 'group mode is off' };
+  }
+  if (inQuietHours(now, group.quiet) && !(mention && group.quiet.exceptMentions)) {
+    return { action: 'ignore', reason: 'quiet hours' };
+  }
+  if (turnsThisHour >= group.maxTurnsPerHour) {
+    return { action: 'ignore', reason: `hourly limit reached (${group.maxTurnsPerHour})` };
+  }
+  if (group.mode === 'mention' && !mention) {
+    return { action: 'ignore', reason: 'group mode mention: not addressed' };
+  }
+  if (group.mode === 'react' && !matchesReactFilter({ text, mention, keywords: group.reactKeywords })) {
+    return { action: 'ignore', reason: 'group mode react: filter did not match' };
+  }
+  return {
+    action: 'turn',
+    preset: group.preset,
+    reason: group.mode === 'react' ? 'group react filter matched' : 'group message addressed to the bot',
+    reactOnly: group.mode === 'react',
+    mediaAllowed: group.media,
+  };
+}

@@ -1,0 +1,131 @@
+# @kara/dsh-chat-gateway
+
+An in-process WhatsApp channel for [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek-Harness).
+One Baileys socket runs inside the `dsh web` process, each authorized number
+gets its own DSH preset, and one group at a time can be opened to a mention or
+reaction policy. Everything is configured on the Plugins page.
+
+Sessions show up in the DSH Web session list like any other session, so the
+whole exchange is auditable with the normal session log.
+
+Built on the MIT work of [dsh-overdrive](https://github.com/temotee2103/dsh-overdrive);
+see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
+
+## Requirements
+
+- DSH on the 0.2 line (`>=0.2.0-0 <0.2.2-0`)
+- Node.js 20 or newer
+- A WhatsApp account you are willing to link as a device. Use a secondary
+  number: this is an unofficial client, WhatsApp's terms forbid it, and a ban
+  would take the number with it.
+
+## Install
+
+```sh
+# in the profile directory
+pnpm add github:<owner>/dsh-chat-gateway#v0.1.0
+```
+
+Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
+`package.json`, then run `pnpm install` and restart `dsh web`. The bundle ships
+`cordis.patch.yml`, which inserts the plugin row with the channel disabled.
+
+## Configure
+
+Open **Settings → Plugins → kara-chat-gateway**. The form is generated from the
+plugin's schema; every field applies live.
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Open the channel. Off loads the plugin disabled. |
+| `authDir` | Where the WhatsApp device credential lives. Keep it on a persisted volume. |
+| `workspace` | Working directory the chat sessions run in. Empty uses the process directory. |
+| `pairingReset` | Turn on to discard the credential and start a new QR. Turn off afterwards. |
+| `routes` | List of `{ jid, preset, label }`: authorized people and the preset each one runs. |
+| `routesText` | Text mirror of `routes`, one `jid=preset[|label]` per line, used when the list is empty. |
+| `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses unknown senders. |
+| `groupJid`, `groupPreset` | The single authorized group and its preset. |
+| `groupMode` | `mention`, `react`, `always` or `off`. |
+| `groupSenders` / `groupSendersText` | JIDs allowed to trigger a group turn. Empty uses every route. |
+| `foreignGroups` | `leave` or `ignore` for any other group. |
+| `groupContextMessages` | Recent group messages injected as context. |
+| `mediaInGroups` | Process images received in the group. |
+| `maxTurnsPerHour` | Turns per chat per hour. |
+| `quietFrom`, `quietTo`, `quietExceptMentions` | Silence window. |
+| `reactFilterKeywords` | Words that let a message pass the react filter. |
+| `strangers` | `refuse` (reply with the refusal line) or `ignore`. |
+
+A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
+punctuation, or a full JID (`5511999999999@s.whatsapp.net`). A group JID looks
+like `120363000000000000@g.us`.
+
+## Group modes
+
+- `mention` answers only when the bot is mentioned, replied to, or addressed as
+  `@<its number>`. Anything else costs nothing.
+- `react` runs a cheap pre-filter (question mark, mention, or one of
+  `reactFilterKeywords`); when it matches, the turn runs with instructions to
+  react with `whatsapp_react` instead of writing, unless a reply is clearly
+  needed.
+- `always` answers every authorized sender.
+- `off` is silence.
+
+Only senders listed in `groupSenders` (or in `routes` when the list is empty)
+can trigger a group turn. A third party mentioning the bot is still ignored.
+
+## Sessions
+
+| Conversation | Session id |
+|---|---|
+| Direct chat | `chat:whatsapp:<number>:<number>` |
+| Group | `chat:whatsapp:<group-id>:group` |
+
+The preset is mounted when the session is created. Changing a route's preset
+takes effect on the next `/new`, not on the running session.
+
+## Pairing
+
+1. Enable the channel and turn `pairingReset` on.
+2. The QR appears in the process log (`dsh web` output) and in
+   `<authDir>/qr.txt`.
+3. Scan it from the WhatsApp app on the phone that holds the account.
+4. The credential is stored in `authDir`; a restart reconnects with no QR.
+
+If WhatsApp reports the device as logged out, the plugin stops retrying and
+writes the marker to `state.json`. Turn `pairingReset` on to pair again, and
+remove the old device in the phone's linked-devices screen.
+
+## Commands
+
+`/help`, `/new`, `/ping`, `/pause`, `/resume`, `/send <path>`.
+
+`/pause` is the panic button: it stops every turn until `/resume`, and the
+state survives a restart.
+
+## Security
+
+This plugin gives a WhatsApp chat the same tools the DSH session has. With a
+`danger-full-access` permission preset, that means a message from an authorized
+number can run shell commands as the DSH user. Keep the route list short, keep
+`strangers` closed, and use `/pause` when the channel should be inert.
+
+The socket sees every group the linked account belongs to, including ones
+outside the allowlist; the plugin writes no message body to disk and, with
+`foreignGroups: leave`, leaves those groups.
+
+The pairing credential in `authDir` is a full device credential. Treat that
+directory like a password.
+
+## Development
+
+```sh
+npm ci --ignore-scripts --legacy-peer-deps
+npm test
+```
+
+The test suite covers routing, group policy, session ids, chunking and state
+with no socket and no DSH process.
+
+## License
+
+MIT. See [LICENSE](LICENSE) and [UPSTREAM.md](UPSTREAM.md).
