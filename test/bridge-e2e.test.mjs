@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createBridge } from '../src/bridge.js';
+import { resolveConfig } from '../src/config.js';
+import { createRuntime } from '../src/runtime.js';
+import { readState, setPaused } from '../src/state.js';
+
+const AUTH = '5511999999999';
+const PARTNER = '5511888888888';
+const STRANGER = '5511777777777';
+const GROUP = '120363000000000000';
+const OWN = '5511966666666';
+
+/**
+ * Build the whole inbound path with fakes: no socket, no DSH process. The fake
+ * agent records followups and composes through a fake setup context, so the
+ * runtime and bridge are exercised exactly as they run.
+ */
+function harness(overrides = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'chat-gateway-e2e-'));
+  const authDir = join(root, 'whatsapp');
+  const sent = [];
+  const followups = [];
+  const created = [];
+  const sections = [];
+  const mounts = [];
+  const registeredTools = [];
+  const restrictions = [];
+  const logs = [];
+  const listeners = [];
+
+  const pluginServices = {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
+    attachments: { saveImage: async () => ({ id: 'attachment-1' }) },
+  };
+  const agentServices = {
+    agentPresets: {
+      mount: async (_agentCtx, id) => {
+        mounts.push(id);
+      },
+    },
+    systemPrompt: {
+      section: (definition) => {
+        sections.push(definition);
+        return () => {};
+      },
+    },
+    tools: {
+      register: (definition) => {
+        registeredTools.push(definition.name);
+        return () => {};
+      },
+      restrict: (restriction) => {
+        restrictions.push(restriction);
+        return () => {};
+      },
+    },
+  };
+
+  const ctx = {
+    get: (name) => pluginServices[name],
+    on: (event, handler) => {
+      if (event === 'session/event') listeners.push(handler);
+      return () => {};
+    },
+    effect: (fn) => fn(() => {}),
+    agents: {
+      resume: async () => {
+        throw new Error('session is not persisted');
+      },
+      create: async (options) => {
+        created.push(options);
+        if (options.setup) {
+          await options.setup({ get: (name) => agentServices[name], on: () => () => {} });
+        }
+        return {
+          agent: { followup: (message) => followups.push({ sessionId: String(options.sessionId), message }) },
+          dispose: async () => {},
+        };
+      },
+    },
+  };
+
+  const driver = {
+    sendText: async (jid, text) => {
+      sent.push({ jid, text });
+      return true;
+    },
+    sendReaction: async () => true,
+    sendTyping: async () => {},
+    sendFile: async () => true,
+    leaveGroup: async () => true,
+    status: () => ({ connected: true, ownUser: OWN, pairing: false, qr: null }),
+  };
+
+  const snapshot = () =>
+    resolveConfig({
+      enabled: true,
+      authDir,
+      workspace: '/app/data',
+      routes: [
+        { jid: AUTH, preset: 'alpha', label: 'owner' },
+        { jid: PARTNER, preset: 'beta' },
+      ],
+      groupJid: `${GROUP}@g.us`,
+      groupPreset: 'chat-group',
+      groupMode: 'mention',
+      ...overrides,
+    });
+
+  const runtime = createRuntime(ctx, { cwd: '/app/data', sessionPrefix: 'chat', log: (line) => logs.push(line) });
+  const bridge = createBridge({ getSnapshot: snapshot, runtime, driver, log: (line) => logs.push(line) });
+  bridge.wire();
+
+  const cleanup = () => rmSync(root, { recursive: true, force: true });
+  return { bridge, driver, sent, followups, created, sections, mounts, registeredTools, restrictions, logs, listeners, authDir, cleanup };
+}
+
+const dm = (senderUser, text = 'oi') => ({
+  chatJid: `${senderUser}@s.whatsapp.net`,
+  group: false,
+  chatUser: senderUser,
+  senderJid: `${senderUser}@s.whatsapp.net`,
+  senderUser,
+  text,
+  mentioned: [],
+  replyToUser: null,
+  image: null,
+  key: { id: 'key-1', remoteJid: `${senderUser}@s.whatsapp.net`, fromMe: false },
+});
+
+const groupMessage = (senderUser, text, extra = {}) => ({
+  chatJid: `${GROUP}@g.us`,
+  group: true,
+  chatUser: GROUP,
+  senderJid: `${senderUser}@s.whatsapp.net`,
+  senderUser,
+  text,
+  mentioned: [],
+  replyToUser: null,
+  image: null,
+  key: { id: 'key-2', remoteJid: `${GROUP}@g.us`, fromMe: false },
+  ...extra,
+});
+
+test('an authorized direct message creates a session with its preset and reaches the agent', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'olá'));
+    assert.equal(h.followups.length, 1);
+    assert.equal(h.followups[0].sessionId, `chat:whatsapp:${AUTH}:${AUTH}`);
+    assert.equal(h.created.length, 1);
+    assert.equal(h.created[0].meta.agentPreset, 'alpha');
+    assert.equal(h.created[0].meta.cwd, '/app/data');
+    assert.deepEqual(h.mounts, ['alpha']);
+    assert.ok(h.sections.some((section) => section.name === 'kara-chat-gateway'));
+    assert.ok(h.registeredTools.includes('whatsapp_react'));
+    const content = h.followups[0].message.content;
+    assert.match(content[0].text, /olá/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a stranger gets the refusal line and no session', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(dm(STRANGER, 'oi'));
+    assert.equal(h.created.length, 0);
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].jid, `${STRANGER}@s.whatsapp.net`);
+    assert.match(h.sent[0].text, /não autorizado/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a group message without a mention costs nothing', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(groupMessage(AUTH, 'bom dia'));
+    assert.equal(h.created.length, 0);
+    assert.equal(h.sent.length, 0);
+    assert.ok(h.logs.some((line) => /group mode mention: not addressed/.test(line)));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a mentioned group message runs with the group preset and loses shell tools', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(groupMessage(AUTH, 'e aí', { mentioned: [OWN] }));
+    assert.equal(h.created.length, 1);
+    assert.equal(h.created[0].meta.agentPreset, 'chat-group');
+    assert.equal(h.followups[0].sessionId, `chat:whatsapp:${GROUP}:group`);
+    assert.deepEqual(h.mounts, ['chat-group']);
+    const wide = h.restrictions.find((restriction) => (restriction.deny ?? []).includes('bash'));
+    assert.ok(wide, 'group restriction must deny bash');
+    assert.ok(wide.deny.includes('write'));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a third party inside the group is ignored even when mentioning the bot', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(groupMessage(STRANGER, 'oi', { mentioned: [OWN] }));
+    assert.equal(h.created.length, 0);
+    assert.ok(h.logs.some((line) => /sender is not authorized in this group/.test(line)));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('an unauthorized group is left instead of answered', async () => {
+  const h = harness({ foreignGroups: 'leave' });
+  let left = null;
+  h.driver.leaveGroup = async (jid) => {
+    left = jid;
+    return true;
+  };
+  try {
+    await h.bridge.handleInbound({ ...groupMessage(AUTH, 'oi', { mentioned: [OWN] }), chatUser: '120363000000009999', chatJid: '120363000000009999@g.us' });
+    assert.equal(left, '120363000000009999@g.us');
+    assert.equal(h.created.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('an assistant message is delivered to the chat that owns the session', async () => {
+  const h = harness();
+  try {
+    assert.equal(h.listeners.length, 1);
+    h.listeners[0](
+      { header: { id: `chat:whatsapp:${AUTH}:${AUTH}` } },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'resposta' }] } } },
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].jid, `${AUTH}@s.whatsapp.net`);
+    assert.equal(h.sent[0].text, 'resposta');
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a non-gateway session never reaches WhatsApp', async () => {
+  const h = harness();
+  try {
+    h.listeners[0]({ header: { id: 'some-other-session' } }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'x' }] } } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.sent.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('/pause silences the channel and /resume reopens it', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(dm(AUTH, '/pause'));
+    assert.equal(readState(join(h.authDir, '..', 'state.json')).paused, true);
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    assert.equal(h.followups.length, 0);
+    assert.ok(h.sent.some((entry) => /Canal pausado/.test(entry.text)));
+    await h.bridge.handleInbound(dm(AUTH, '/resume'));
+    assert.equal(readState(join(h.authDir, '..', 'state.json')).paused, false);
+    await h.bridge.handleInbound(dm(AUTH, 'voltou'));
+    assert.equal(h.followups.length, 1);
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('the hourly limit stops a second group turn when the limit is one', async () => {
+  const h = harness({ maxTurnsPerHour: 1 });
+  try {
+    await h.bridge.handleInbound(groupMessage(AUTH, 'primeira', { mentioned: [OWN] }));
+    await h.bridge.handleInbound(groupMessage(PARTNER, 'segunda', { mentioned: [OWN], key: { id: 'key-3' } }));
+    assert.equal(h.followups.length, 1);
+    assert.ok(h.logs.some((line) => /hourly limit reached/.test(line)));
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('a paused state written before a message survives the process that wrote it', async () => {
+  const h = harness();
+  try {
+    setPaused(join(h.authDir, '..', 'state.json'), true);
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    assert.equal(h.followups.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});
