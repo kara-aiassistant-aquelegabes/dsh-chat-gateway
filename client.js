@@ -27,10 +27,15 @@ window.__ModuleLoader__.load({
     const ROW_KEY = '@kara/dsh-chat-gateway#kara-chat-gateway';
 
     const en = {
-      summary: 'WhatsApp channel: routes, single group and limits',
+      summary: 'WhatsApp channel: routes, groups and limits',
       title: 'WhatsApp channel',
+      tabChannel: 'Channel',
+      tabPrivate: 'Direct chats',
+      tabGroups: 'Groups',
+      tabMessages: 'Messages',
+      tabLimits: 'Limits',
       intro:
-        'Each authorized number runs its own preset. Only the senders listed for the group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
+        'Each authorized number runs its own preset. Only the senders listed for a group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
       enabled: 'Channel enabled',
       pairing: 'Pairing reset (turn on to pair, turn off afterwards)',
       pairingPhone: 'Own number of the linked account (E.164 digits, for the pairing code)',
@@ -85,10 +90,15 @@ window.__ModuleLoader__.load({
     };
 
     const ptBR = {
-      summary: 'Canal WhatsApp: rotas, grupo unico e limites',
+      summary: 'Canal WhatsApp: rotas, grupos e limites',
       title: 'Canal WhatsApp',
+      tabChannel: 'Canal',
+      tabPrivate: 'Conversas diretas',
+      tabGroups: 'Grupos',
+      tabMessages: 'Mensagens',
+      tabLimits: 'Limites',
       intro:
-        'Cada numero autorizado roda com o preset dele. So os remetentes listados para o grupo disparam turno no grupo; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
+        'Cada numero autorizado roda com o preset dele. So os remetentes listados para um grupo disparam turno nele; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
       enabled: 'Canal ligado',
       pairing: 'Reset de pareamento (ligue para parear, desligue depois)',
       pairingPhone: 'Numero proprio da conta vinculada (digitos E.164, para o codigo de pareamento)',
@@ -142,35 +152,44 @@ window.__ModuleLoader__.load({
       ignoreStranger: 'ignore: fica calado',
     };
 
+    /** Tabs of the page, in order. Each field names the tab it belongs to. */
+    const TABS = [
+      { id: 'channel', label: 'tabChannel' },
+      { id: 'private', label: 'tabPrivate' },
+      { id: 'groups', label: 'tabGroups' },
+      { id: 'messages', label: 'tabMessages' },
+      { id: 'limits', label: 'tabLimits' },
+    ];
+
     const FIELDS = [
-      { key: 'enabled', path: ['enabled'], kind: 'boolean', label: 'enabled' },
-      { key: 'pairingReset', path: ['pairingReset'], kind: 'boolean', label: 'pairing' },
-      { key: 'pairingPhone', path: ['pairingPhone'], kind: 'text', label: 'pairingPhone', wide: true },
-      { key: 'authDir', path: ['authDir'], kind: 'text', label: 'authDir', wide: true },
-      { key: 'workspace', path: ['workspace'], kind: 'text', label: 'workspace', wide: true },
-      { key: 'routesText', path: ['routesText'], kind: 'area', label: 'routes', hint: 'routesHint' },
-      { key: 'defaultDmPreset', path: ['defaultDmPreset'], kind: 'text', label: 'defaultPreset' },
-      { key: 'groupsText', path: ['groupsText'], kind: 'area', label: 'groups', hint: 'groupsHint' },
-      { key: 'groupSendersText', path: ['groupSendersText'], kind: 'area', label: 'groupSenders' },
-      { key: 'foreignGroups', path: ['foreignGroups'], kind: 'select', label: 'foreign', options: ['leave', 'ignore'], optionLabels: ['leave', 'ignore'] },
-      { key: 'groupContextMessages', path: ['groupContextMessages'], kind: 'number', label: 'context', min: 0, max: 200 },
-      { key: 'mediaInGroups', path: ['mediaInGroups'], kind: 'boolean', label: 'media' },
-      { key: 'maxTurnsPerHour', path: ['maxTurnsPerHour'], kind: 'number', label: 'maxTurns', min: 1, max: 600 },
-      { key: 'quietFrom', path: ['quietFrom'], kind: 'text', label: 'quietFrom' },
-      { key: 'quietTo', path: ['quietTo'], kind: 'text', label: 'quietTo' },
-      { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions' },
-      { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true },
-      { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'] },
-      { key: 'messageRefusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal' },
-      { key: 'messagePaused', path: ['messagePaused'], kind: 'area', label: 'messagePaused' },
-      { key: 'messageHelp', path: ['messageHelp'], kind: 'area', label: 'messageHelp' },
-      { key: 'messagePing', path: ['messagePing'], kind: 'area', label: 'messagePing' },
-      { key: 'messageResumed', path: ['messageResumed'], kind: 'area', label: 'messageResumed' },
-      { key: 'messageSessionReset', path: ['messageSessionReset'], kind: 'area', label: 'messageSessionReset' },
-      { key: 'messageSessionNone', path: ['messageSessionNone'], kind: 'area', label: 'messageSessionNone' },
-      { key: 'messageUnknownCommand', path: ['messageUnknownCommand'], kind: 'area', label: 'messageUnknownCommand' },
-      { key: 'messageSendUsage', path: ['messageSendUsage'], kind: 'area', label: 'messageSendUsage' },
-      { key: 'messageSendFailed', path: ['messageSendFailed'], kind: 'area', label: 'messageSendFailed' },
+      { key: 'enabled', path: ['enabled'], kind: 'boolean', label: 'enabled', tab: 'channel' },
+      { key: 'pairingReset', path: ['pairingReset'], kind: 'boolean', label: 'pairing', tab: 'channel' },
+      { key: 'pairingPhone', path: ['pairingPhone'], kind: 'text', label: 'pairingPhone', wide: true, tab: 'channel' },
+      { key: 'authDir', path: ['authDir'], kind: 'text', label: 'authDir', wide: true, tab: 'channel' },
+      { key: 'workspace', path: ['workspace'], kind: 'text', label: 'workspace', wide: true, tab: 'channel' },
+      { key: 'routesText', path: ['routesText'], kind: 'area', label: 'routes', hint: 'routesHint', tab: 'private' },
+      { key: 'defaultDmPreset', path: ['defaultDmPreset'], kind: 'text', label: 'defaultPreset', tab: 'private' },
+      { key: 'groupsText', path: ['groupsText'], kind: 'area', label: 'groups', hint: 'groupsHint', tab: 'groups' },
+      { key: 'groupSendersText', path: ['groupSendersText'], kind: 'area', label: 'groupSenders', tab: 'groups' },
+      { key: 'foreignGroups', path: ['foreignGroups'], kind: 'select', label: 'foreign', options: ['leave', 'ignore'], optionLabels: ['leave', 'ignore'], tab: 'groups' },
+      { key: 'groupContextMessages', path: ['groupContextMessages'], kind: 'number', label: 'context', min: 0, max: 200, tab: 'groups' },
+      { key: 'mediaInGroups', path: ['mediaInGroups'], kind: 'boolean', label: 'media', tab: 'groups' },
+      { key: 'maxTurnsPerHour', path: ['maxTurnsPerHour'], kind: 'number', label: 'maxTurns', min: 1, max: 600, tab: 'limits' },
+      { key: 'quietFrom', path: ['quietFrom'], kind: 'text', label: 'quietFrom', tab: 'limits' },
+      { key: 'quietTo', path: ['quietTo'], kind: 'text', label: 'quietTo', tab: 'limits' },
+      { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions', tab: 'limits' },
+      { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true, tab: 'limits' },
+      { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'], tab: 'limits' },
+      { key: 'messageRefusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal', tab: 'messages' },
+      { key: 'messagePaused', path: ['messagePaused'], kind: 'area', label: 'messagePaused', tab: 'messages' },
+      { key: 'messageHelp', path: ['messageHelp'], kind: 'area', label: 'messageHelp', tab: 'messages' },
+      { key: 'messagePing', path: ['messagePing'], kind: 'area', label: 'messagePing', tab: 'messages' },
+      { key: 'messageResumed', path: ['messageResumed'], kind: 'area', label: 'messageResumed', tab: 'messages' },
+      { key: 'messageSessionReset', path: ['messageSessionReset'], kind: 'area', label: 'messageSessionReset', tab: 'messages' },
+      { key: 'messageSessionNone', path: ['messageSessionNone'], kind: 'area', label: 'messageSessionNone', tab: 'messages' },
+      { key: 'messageUnknownCommand', path: ['messageUnknownCommand'], kind: 'area', label: 'messageUnknownCommand', tab: 'messages' },
+      { key: 'messageSendUsage', path: ['messageSendUsage'], kind: 'area', label: 'messageSendUsage', tab: 'messages' },
+      { key: 'messageSendFailed', path: ['messageSendFailed'], kind: 'area', label: 'messageSendFailed', tab: 'messages' },
     ];
 
     const styles = {
@@ -186,6 +205,22 @@ window.__ModuleLoader__.load({
       button: { font: 'inherit', padding: '6px 12px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit', cursor: 'pointer' },
       status: { fontSize: '12px', opacity: 0.75 },
       note: { fontSize: '13px', opacity: 0.7 },
+      tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', borderBottom: '0.5px solid var(--dsw-alias-border-l2)', paddingBottom: '2px' },
+      tab: {
+        font: 'inherit',
+        fontSize: '13px',
+        padding: '7px 10px',
+        border: 0,
+        borderBottom: '2px solid transparent',
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-tertiary)',
+        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px',
+      },
+      tabActive: { color: 'var(--dsw-alias-label-primary)', borderBottomColor: 'var(--dsw-alias-label-primary)' },
+      tabDot: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-business-primary, currentColor)', display: 'inline-block' },
     };
 
     /** Read the form draft from the settings snapshot. */
@@ -326,13 +361,36 @@ window.__ModuleLoader__.load({
         );
       }
 
+      const [activeTab, setActiveTab] = React.useState('channel');
+      const visibleFields = FIELDS.filter((field) => field.tab === activeTab);
+      const tabsWithChanges = TABS.filter((tab) => changes(draft, state).some((op) => (FIELDS.find((field) => field.key === op.path[0]) || {}).tab === tab.id));
+
       return h(
         'div',
         { style: styles.page },
         h('h3', { style: { margin: 0, fontSize: '16px' } }, t('title')),
         h('p', { style: styles.note }, t('intro')),
         state && state.writable !== true ? h('p', { style: styles.note }, t('readOnly')) : null,
-        ...FIELDS.map(control),
+        h(
+          'div',
+          { style: styles.tabs, role: 'tablist' },
+          ...TABS.map((tab) =>
+            h(
+              'button',
+              {
+                key: tab.id,
+                type: 'button',
+                role: 'tab',
+                'aria-selected': tab.id === activeTab,
+                style: { ...styles.tab, ...(tab.id === activeTab ? styles.tabActive : {}) },
+                onClick: () => setActiveTab(tab.id),
+              },
+              t(tab.label),
+              tabsWithChanges.some((changed) => changed.id === tab.id) ? h('span', { style: styles.tabDot }) : null,
+            ),
+          ),
+        ),
+        ...visibleFields.map(control),
         h(
           'div',
           { style: styles.footer },

@@ -114,3 +114,34 @@ test('the page refuses to render without a form and marks a read-only entry', ()
   assert.match(readOnly, /readOnly/);
   assert.match(readOnly, /disabled/);
 });
+
+test('the page is split into tabs and opens on the channel one', () => {
+  const { module } = loadClient();
+  const registered = [];
+  module.apply({
+    locale: { bind: () => (key) => key, register: () => () => {} },
+    effect: (fn) => fn(() => {}),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (options, component) => {
+        registered.push({ options, component });
+        return () => {};
+      },
+    },
+  });
+  const component = registered[0].component;
+  const rendered = component({
+    view: 'page',
+    t: (key) => key,
+    form: { state: { value: { enabled: false }, writable: true, revision: 1 } },
+  });
+  const text = JSON.stringify(rendered);
+  for (const tab of ['tabChannel', 'tabPrivate', 'tabGroups', 'tabMessages', 'tabLimits']) {
+    assert.match(text, new RegExp(tab), tab);
+  }
+  assert.match(text, /tablist/);
+  // The channel tab is open, so its fields are rendered and the others are not.
+  assert.match(text, /pairingPhone/);
+  assert.doesNotMatch(text, /routesText/);
+  assert.doesNotMatch(text, /messagePing/);
+});

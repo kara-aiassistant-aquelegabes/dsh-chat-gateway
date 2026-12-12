@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.14 — 2026-12-12
+
+- The configuration page is split into tabs: Channel (enable, pairing, paths),
+  Direct chats (routes), Groups (list, senders, foreign policy, media and
+  context), Messages (the ten templates) and Limits (hourly cap, silence
+  window, react filter, unknown numbers). A dot marks a tab with unsaved
+  changes, so nothing is lost by switching tabs before saving.
+- The save bar stays at the bottom outside the tab panels, and the pending
+  count is global, not per tab.
+- A test asserts the five tabs render, the tablist role is present, and only
+  the open tab's fields are mounted.
+
 ## 0.1.13 — 2026-12-12
 
 - More than one authorized group, each with its own preset, mode and sender
