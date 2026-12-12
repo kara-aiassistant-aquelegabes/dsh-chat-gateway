@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.38 — 2026-12-12
+
+- A duplicate is now caught by content too, not only by message id. WhatsApp can
+  deliver one message twice, addressed once through the linked identity and once
+  through the phone number: the id changes, the text does not, and the filter by
+  id let the second through as a second turn. The same chat plus the same text
+  inside 1.5 seconds counts as one message.
+- A reply is no longer sent when the session has no inbound JID on record. That
+  case produced a bubble addressed to a rebuilt `@s.whatsapp.net` JID that
+  WhatsApp silently drops, so it is skipped and logged instead.
+- 111 tests, including the different-id duplicate and the reply without a target.
+
 ## 0.1.37 — 2026-12-12
 
 - The workspace attach and the session title now use the id the agent actually

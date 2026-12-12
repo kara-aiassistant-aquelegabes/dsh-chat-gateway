@@ -212,8 +212,11 @@ a fresh id instead. When that happens, the tab and the title follow the id the
 agent landed on, not the one requested.
 
 WhatsApp can deliver the same message more than once (a retry, a reconnect, a
-linked device). The bridge filters by message id for five minutes, because two
-deliveries used to start two agents for one chat.
+linked device). The bridge filters by message id for five minutes and, because one
+message can also arrive under two ids when it is addressed both by the linked
+identity and by the phone number, by the same chat plus the same text inside 1.5
+seconds. A session with no inbound JID on record never sends a reply: that bubble
+would be addressed to a rebuilt JID and silently dropped.
 
 Each session is attached to the workspace tab named by `sessionGroup`, created
 when that path is not registered yet. The session runs in that directory, because

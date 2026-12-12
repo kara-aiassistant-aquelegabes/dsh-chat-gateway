@@ -32,6 +32,8 @@ export function parseCommand(text) {
 const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 /** Cap of the duplicate filter, so a long-running process cannot grow it forever. */
 const DELIVERY_CACHE = 500;
+/** How long the same chat and text counts as a duplicate, in milliseconds. */
+const CONTENT_WINDOW_MS = 1500;
 
 /**
  * Create the bridge.
@@ -49,6 +51,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const pausedNotice = new Set();
   /** Message ids already handled, with the time they were seen. */
   const delivered = new Map();
+  /** Recent chat plus text pairs, for the duplicate that changes the message id. */
+  const recentContent = new Map();
   /** Per-chat model chosen with `/model`, keyed by the canonical chat user. */
   const modelOverrides = new Map();
   /**
@@ -237,6 +241,24 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       }
     }
 
+    // The same message can also arrive twice under different ids, once addressed
+    // by the linked identity and once by the phone number, which is what the log
+    // showed. Content is the only thing both deliveries share, so the second one
+    // is dropped by the same chat plus the same text inside a short window.
+    const contentKey = `${record.chatUser}:${String(record.text ?? '').trim()}`;
+    if (contentKey.length > 1) {
+      const seenContent = recentContent.get(contentKey);
+      if (seenContent !== undefined && Date.now() - seenContent < CONTENT_WINDOW_MS) {
+        log(`duplicate content from ${record.chatUser} ignored`);
+        return;
+      }
+      recentContent.set(contentKey, Date.now());
+      if (recentContent.size > DELIVERY_CACHE) {
+        const cutoff = Date.now() - CONTENT_WINDOW_MS;
+        for (const [key, at] of recentContent) if (at < cutoff) recentContent.delete(key);
+      }
+    }
+
     const kind = record.group ? 'group' : 'dm';
     const senderIdentities = record.senderIdentities ?? [record.senderUser];
     const chatIdentities = record.chatIdentities ?? [record.chatUser];
@@ -368,7 +390,14 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       // A chat addressed by a WhatsApp linked identity (LID) is `<lid>@lid`, and
       // a JID rebuilt as `<lid>@s.whatsapp.net` is accepted by the send call but
       // never delivered, which is why commands answered and turns did not.
-      const jid = lastInbound.get(sessionId)?.jid ?? jidForSession(parsed);
+      // No inbound JID means this session was not the one the message arrived on:
+      // sending anyway produced a bubble nobody received, so skip it and say so.
+      const inbound = lastInbound.get(sessionId);
+      if (!inbound?.jid) {
+        log(`${sessionId} ${event?.type ?? 'event'} skipped: no inbound JID for this session`);
+        return;
+      }
+      const jid = inbound.jid;
       for (const action of deriveOutbound(event)) {
         if (action.kind === 'busy') {
           log(`${sessionId} turn start`);

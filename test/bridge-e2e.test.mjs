@@ -261,10 +261,13 @@ t('an unauthorized group is left instead of answered', async () => {
   }
 });
 
-t('an assistant message is delivered to the chat that owns the session', async () => {
+t('an assistant message is delivered to the chat the inbound message came from', async () => {
   const h = harness();
   try {
     assert.equal(h.listeners.length, 1);
+    // The inbound records the JID the reply must use; without it the reply is
+    // skipped instead of being sent to a rebuilt and undeliverable JID.
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
     h.listeners[0](
       { header: { id: `chat:whatsapp:${AUTH}:${AUTH}` } },
       { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'resposta' }] } } },
@@ -273,6 +276,21 @@ t('an assistant message is delivered to the chat that owns the session', async (
     assert.equal(h.sent.length, 1);
     assert.equal(h.sent[0].jid, `${AUTH}@s.whatsapp.net`);
     assert.equal(h.sent[0].text, 'resposta');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a session with no inbound JID does not send a reply', async () => {
+  const h = harness();
+  try {
+    h.listeners[0](
+      { header: { id: `chat:whatsapp:${AUTH}:${AUTH}` } },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'resposta' }] } } },
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.sent.length, 0);
+    assert.ok(h.logs.some((line) => /no inbound JID/.test(line)));
   } finally {
     h.cleanup();
   }
@@ -381,6 +399,20 @@ t('a duplicated delivery is answered once', async () => {
     await h.bridge.handleInbound({ ...message });
     assert.equal(h.followups.length, 1, 'the second delivery must not start a turn');
     assert.ok(h.logs.some((line) => /duplicate delivery/.test(line)));
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('the same text under a different message id is also one turn', async () => {
+  const h = harness();
+  try {
+    // WhatsApp can deliver one message twice, addressed once by the linked
+    // identity and once by the phone number, which changes the id but not the text.
+    await h.bridge.handleInbound(dm(AUTH, 'teste duplicado'));
+    await h.bridge.handleInbound(dm(AUTH, 'teste duplicado'));
+    assert.equal(h.followups.length, 1);
+    assert.ok(h.logs.some((line) => /duplicate content/.test(line)));
   } finally {
     h.cleanup();
   }
