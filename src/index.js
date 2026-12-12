@@ -63,10 +63,11 @@ function stateFileFor(authDir) {
   return join(dirname(authDir), 'state.json');
 }
 
-function createDriver(authDir) {
+function createDriver(authDir, getSnapshot) {
   const driver = createWhatsAppDriver({
     authDir,
     log,
+    getPairingPhone: () => getSnapshot().pairingPhone,
     onInbound: (record) => HOLDER.bridge?.handleInbound(record),
     onGroupJoined: (groupJid) => {
       const wanted = HOLDER.bridge ? HOLDER.bridge.snapshotGroupJid() : null;
@@ -86,14 +87,14 @@ function createDriver(authDir) {
 }
 
 /** Replace the driver when the credential directory changes. */
-function ensureDriver(authDir) {
+function ensureDriver(authDir, getSnapshot) {
   if (HOLDER.driver && HOLDER.authDir === authDir) return false;
   if (HOLDER.driver) {
     HOLDER.driver.stop();
     HOLDER.started = false;
   }
   HOLDER.authDir = authDir;
-  HOLDER.driver = createDriver(authDir);
+  HOLDER.driver = createDriver(authDir, getSnapshot);
   return Boolean(HOLDER.driver);
 }
 
@@ -129,7 +130,7 @@ function reconcile(getSnapshot) {
     log('pairingReset is still on from a previous session and the credential looks healthy; switch it off instead (no reset was performed)');
   }
 
-  const replaced = ensureDriver(snapshot.authDir);
+  const replaced = ensureDriver(snapshot.authDir, getSnapshot);
   if (replaced) HOLDER.started = false;
 
   if (plan.stop && !replaced) {

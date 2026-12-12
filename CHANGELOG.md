@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.9 — 2026-12-11
+
+- Pairing by code: a new `pairingPhone` field takes the own number of the
+  account being linked, and the driver asks WhatsApp for the 8-digit pairing
+  code (`requestPairingCode`) instead of rendering a QR. Typing eight characters
+  on the phone beats scanning a QR that rotates every few seconds from a chat
+  window. The code is logged and written to `<authDir>/pair-code.txt`, and the
+  file is removed once connected.
+- The pairing files are cleared together on connect and on stop, so a stale
+  code cannot be mistaken for a live one.
+
 ## 0.1.8 — 2026-12-11
 
 - The plugin card summary now shows the live state (`enabled`, route count and

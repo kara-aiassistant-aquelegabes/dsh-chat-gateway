@@ -99,7 +99,7 @@ export function normalizeInbound(raw) {
  * @param {(reason: string) => void} options.onLoggedOut the credential is dead
  * @param {(text: string) => void} options.log logger
  */
-export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLoggedOut, log }) {
+export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLoggedOut, log, getPairingPhone }) {
   let socket = null;
   let connected = false;
   let ownUser = null;
@@ -107,15 +107,49 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
   let reconnectDelay = RECONNECT_MIN_MS;
   let stopped = false;
   let qrText = null;
+  let pairingCodeRequested = false;
+  let pairingCodeText = null;
 
   const qrPath = join(authDir, 'qr.txt');
+  const codePath = join(authDir, 'pair-code.txt');
+
+  /**
+   * Ask WhatsApp for an 8-digit pairing code instead of a QR. The code is typed
+   * on the phone, which works far better than scanning a rotating QR from a
+   * chat window.
+   */
+  async function requestPairingCode(active) {
+    const phone = String(getPairingPhone?.() ?? '').replace(/[^0-9]/g, '');
+    if (!phone || pairingCodeRequested) return false;
+    pairingCodeRequested = true;
+    try {
+      const code = await active.requestPairingCode(phone);
+      pairingCodeText = code;
+      try {
+        mkdirSync(authDir, { recursive: true });
+        writeFileSync(codePath, `${code}\n`, 'utf8');
+      } catch {
+        /* the log line is enough */
+      }
+      process.stdout.write(`\n[chat-gateway] WhatsApp pairing code: ${code}\n`);
+      log('pairing code issued; type it in WhatsApp, Linked devices, Link with phone number');
+      return true;
+    } catch (error) {
+      log(`pairing code request failed: ${error instanceof Error ? error.message : String(error)}`);
+      pairingCodeRequested = false;
+      return false;
+    }
+  }
 
   function clearQrFile() {
     qrText = null;
-    try {
-      if (existsSync(qrPath)) rmSync(qrPath, { force: true });
-    } catch {
-      /* a stale QR file is harmless */
+    pairingCodeText = null;
+    for (const path of [qrPath, codePath]) {
+      try {
+        if (existsSync(path)) rmSync(path, { force: true });
+      } catch {
+        /* a stale pairing file is harmless */
+      }
     }
   }
 
@@ -176,7 +210,14 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     created.ev.on('creds.update', saveCreds);
 
     created.ev.on('connection.update', (update) => {
-      if (update.qr) renderQr(update.qr);
+      // A configured own number means the operator wants a pairing code, not a
+      // rotating QR. Ask for the code on the first QR event, when the socket is
+      // ready, and stop rendering QRs.
+      const wantsCode = Boolean(String(getPairingPhone?.() ?? '').replace(/[^0-9]/g, ''));
+      if (update.qr) {
+        if (wantsCode) void requestPairingCode(created);
+        else renderQr(update.qr);
+      }
       if (update.connection === 'open') {
         connected = true;
         reconnectDelay = RECONNECT_MIN_MS;
@@ -282,6 +323,8 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
 
   /** Delete the stored credential and start a fresh pairing. */
   function resetCredential() {
+    pairingCodeRequested = false;
+    pairingCodeText = null;
     try {
       if (existsSync(authDir)) rmSync(authDir, { recursive: true, force: true });
     } catch (error) {
@@ -315,6 +358,6 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     sendFile,
     leaveGroup,
     resetCredential,
-    status: () => ({ connected, ownUser, pairing: qrText !== null, qr: qrText }),
+    status: () => ({ connected, ownUser, pairing: qrText !== null || pairingCodeText !== null, qr: qrText, code: pairingCodeText }),
   };
 }

@@ -36,6 +36,11 @@ export const Config = z.object({
     .default(false)
     .description('Turn on to wipe the stored credential and start a new QR pairing. Turn off afterwards.')
     .volatile(),
+  pairingPhone: z
+    .string()
+    .default('')
+    .description('Own number of the account being linked, E.164 digits. When set, pairing uses an 8-digit code instead of a QR.')
+    .volatile(),
   routes: z
     .array(
       z.object({
@@ -330,6 +335,7 @@ export function resolveConfig(raw = {}) {
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
     workspace: String(field('workspace', '')).trim(),
     pairingReset: Boolean(field('pairingReset', false)),
+    pairingPhone: String(field('pairingPhone', '')).replace(/[^0-9]/g, ''),
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
     strangers: field('strangers', 'refuse') === 'ignore' ? 'ignore' : 'refuse',
     routes,

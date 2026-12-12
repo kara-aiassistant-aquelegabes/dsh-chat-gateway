@@ -33,6 +33,7 @@ window.__ModuleLoader__.load({
         'Each authorized number runs its own preset. Only the senders listed for the group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
       enabled: 'Channel enabled',
       pairing: 'Pairing reset (turn on to pair, turn off afterwards)',
+      pairingPhone: 'Own number of the linked account (E.164 digits, for the pairing code)',
       authDir: 'Credential directory',
       workspace: 'Working directory for chat sessions',
       routes: 'Routes, one per line: jid=preset',
@@ -77,6 +78,7 @@ window.__ModuleLoader__.load({
         'Cada numero autorizado roda com o preset dele. So os remetentes listados para o grupo disparam turno no grupo; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
       enabled: 'Canal ligado',
       pairing: 'Reset de pareamento (ligue para parear, desligue depois)',
+      pairingPhone: 'Numero proprio da conta vinculada (digitos E.164, para o codigo de pareamento)',
       authDir: 'Diretorio da credencial',
       workspace: 'Diretorio de trabalho das sessoes',
       routes: 'Rotas, uma por linha: jid=preset',
@@ -117,6 +119,7 @@ window.__ModuleLoader__.load({
     const FIELDS = [
       { key: 'enabled', path: ['enabled'], kind: 'boolean', label: 'enabled' },
       { key: 'pairingReset', path: ['pairingReset'], kind: 'boolean', label: 'pairing' },
+      { key: 'pairingPhone', path: ['pairingPhone'], kind: 'text', label: 'pairingPhone', wide: true },
       { key: 'authDir', path: ['authDir'], kind: 'text', label: 'authDir', wide: true },
       { key: 'workspace', path: ['workspace'], kind: 'text', label: 'workspace', wide: true },
       { key: 'routesText', path: ['routesText'], kind: 'area', label: 'routes', hint: 'routesHint' },
