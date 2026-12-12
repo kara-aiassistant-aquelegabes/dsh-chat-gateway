@@ -210,7 +210,7 @@ window.__ModuleLoader__.load({
         setStatus('idle');
       }, [revision]);
 
-      if (view === 'summary') return h('span', null, t('summary'));
+      if (view === 'summary') return h('span', null, `${t('summary')}: ${summaryOf(props)}`);
       if (form === undefined) return h('p', { style: styles.note }, t('unavailable'));
 
       const editable = state && state.writable === true && status !== 'saving';

@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+/**
+ * The client half runs in the browser through the module loader and React. This
+ * test loads the same file with stubs, so the slot registration, the row key and
+ * the summary render stay checkable without a browser or a DSH process.
+ */
+function loadClient() {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  let registration = null;
+  const React = {
+    createElement: (type, props, ...children) => ({ type, props, children }),
+    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useId: () => 'id',
+  };
+  const windowStub = {
+    __ModuleLoader__: {
+      load: (definition) => {
+        registration = definition;
+      },
+    },
+  };
+  // eslint-disable-next-line no-new-func -- the bundle is an IIFE for the loader
+  new Function('window', source)(windowStub);
+  assert.ok(registration, 'the bundle must register itself with the loader');
+  const module = registration.factory((name) => {
+    if (name === 'react') return React;
+    throw new Error(`unexpected require: ${name}`);
+  });
+  return { registration, module, React };
+}
+
+test('the client half registers the row config slot under bundle#row', () => {
+  const { registration, module } = loadClient();
+  assert.equal(registration.id, '@kara/dsh-chat-gateway');
+  assert.deepEqual(module.inject, ['slots', 'locale']);
+
+  const registered = [];
+  const ctx = {
+    locale: {
+      bind: () => (key) => key,
+      register: () => () => {},
+    },
+    effect: (fn) => fn(() => {}),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (options, component) => {
+        registered.push({ options, component });
+        return () => {};
+      },
+    },
+  };
+  module.apply(ctx);
+  assert.equal(registered.length, 1);
+  assert.equal(registered[0].options.name, 'plugins.row.config');
+  assert.equal(registered[0].options.key, '@kara/dsh-chat-gateway#kara-chat-gateway');
+  assert.equal(registered[0].options.locale, 'kara-chat-gateway');
+});
+
+test('the card summary reports state, route count and group', () => {
+  const { module } = loadClient();
+  const registered = [];
+  module.apply({
+    locale: { bind: () => (key) => key, register: () => () => {} },
+    effect: (fn) => fn(() => {}),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (options, component) => {
+        registered.push({ options, component });
+        return () => {};
+      },
+    },
+  });
+  const component = registered[0].component;
+  const props = {
+    view: 'summary',
+    t: (key) => key,
+    form: {
+      state: {
+        value: { enabled: true, routesText: '5511999999999=alpha\n5511888888888=beta\n# comment', groupJid: '120363000000000000@g.us' },
+        writable: true,
+        revision: 3,
+      },
+    },
+  };
+  const rendered = component(props);
+  const text = JSON.stringify(rendered);
+  assert.match(text, /enabled/);
+  assert.match(text, /2 route/);
+  assert.match(text, /group set/);
+});
+
+test('the page refuses to render without a form and marks a read-only entry', () => {
+  const { module } = loadClient();
+  const registered = [];
+  module.apply({
+    locale: { bind: () => (key) => key, register: () => () => {} },
+    effect: (fn) => fn(() => {}),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (options, component) => {
+        registered.push({ options, component });
+        return () => {};
+      },
+    },
+  });
+  const component = registered[0].component;
+  const unavailable = JSON.stringify(component({ view: 'page', t: (key) => key, form: undefined }));
+  assert.match(unavailable, /unavailable/);
+  const readOnly = JSON.stringify(component({ view: 'page', t: (key) => key, form: { state: { value: {}, writable: false, revision: 1 } } }));
+  assert.match(readOnly, /readOnly/);
+  assert.match(readOnly, /disabled/);
+});

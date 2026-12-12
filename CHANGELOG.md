@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.8 — 2026-12-11
+
+- The plugin card summary now shows the live state (`enabled`, route count and
+  whether a group is set) instead of the static label the 0.1.7 page rendered.
+- Three client-half tests load the browser bundle with stubs and assert the
+  loader id, the `plugins.row.config` key `@kara/dsh-chat-gateway#kara-chat-gateway`,
+  the summary text, and the no-form and read-only states.
+
 ## 0.1.7 — 2026-12-11
 
 - Configuration page on the Plugins screen. The package now ships a client half
