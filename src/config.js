@@ -14,6 +14,23 @@ import z from '@deepseek-ai/schemastery';
 
 const CLOCK = /^([01]?\d|2[0-4]):([0-5]\d)$/;
 
+/** Default help text, replaced by the `messageHelp` field when set. */
+export const DEFAULT_HELP = [
+  'Comandos do canal:',
+  '/help mostra esta lista',
+  '/new encerra a sessão atual e abre outra',
+  '/ping mostra o estado da conexão',
+  '/pause cala o canal até /resume',
+  '/resume reabre o canal',
+  '/send <caminho> envia um arquivo local para este chat',
+].join('\n');
+
+/** Default refusal line for an unauthorized sender. */
+export const DEFAULT_REFUSAL = 'Número não autorizado neste canal.';
+
+/** Default line while the channel is paused. */
+export const DEFAULT_PAUSED = 'Canal pausado. Use /resume para reabrir.';
+
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
   enabled: z
@@ -123,6 +140,21 @@ export const Config = z.object({
     .union([z.const('refuse'), z.const('ignore')])
     .default('refuse')
     .description('Reply with the refusal line, or stay silent, when an unauthorized JID writes.')
+    .volatile(),
+  messageRefusal: z
+    .string()
+    .default(DEFAULT_REFUSAL)
+    .description('Text sent to an unauthorized number when strangers is set to refuse.')
+    .volatile(),
+  messagePaused: z
+    .string()
+    .default(DEFAULT_PAUSED)
+    .description('Text sent while the channel is paused.')
+    .volatile(),
+  messageHelp: z
+    .string()
+    .default(DEFAULT_HELP)
+    .description('Text returned by /help.')
     .volatile(),
 });
 
@@ -338,6 +370,11 @@ export function resolveConfig(raw = {}) {
     pairingPhone: String(field('pairingPhone', '')).replace(/[^0-9]/g, ''),
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
     strangers: field('strangers', 'refuse') === 'ignore' ? 'ignore' : 'refuse',
+    messages: {
+      refusal: String(field('messageRefusal', DEFAULT_REFUSAL)),
+      paused: String(field('messagePaused', DEFAULT_PAUSED)),
+      help: String(field('messageHelp', DEFAULT_HELP)),
+    },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),
     group: {

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.11 — 2026-12-12
+
+- The canned replies are configurable on the page: `messageRefusal` (what an
+  unauthorized number receives), `messagePaused` (what a paused channel
+  answers) and `messageHelp` (the `/help` body). Each falls back to the text
+  this plugin used to hardcode.
+- `/ping` masks the channel's own number, keeping the last four digits
+  (`*********9999`), so a command cannot print a phone number into the chat.
+- `strangers: ignore` is documented as the silent option for an unauthorized
+  number; the refusal line is only sent when it is set to `refuse`.
+- 74 tests, including the configurable refusal, the silent stranger and the
+  masking.
+
 ## 0.1.10 — 2026-12-12
 
 - WhatsApp linked-identity (LID) addressing is handled. A message can arrive

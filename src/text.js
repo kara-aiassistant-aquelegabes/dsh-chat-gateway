@@ -55,3 +55,16 @@ export function plainForChat(text) {
     .replace(/^\s*\|.*\|\s*$/gm, (row) => row.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim())
     .trim();
 }
+
+/**
+ * Mask a phone number for display, keeping the last four digits.
+ * `5511999999999` becomes `*********9999`, the same length, so the shape stays
+ * readable without printing somebody's number into a chat.
+ */
+export function maskPhone(value, keep = 4) {
+  const digits = String(value ?? '').replace(/[^0-9]/g, '');
+  if (digits.length === 0) return '';
+  if (digits.length <= keep) return '*'.repeat(digits.length);
+  return `${'*'.repeat(digits.length - keep)}${digits.slice(-keep)}`;
+}
+

@@ -52,6 +52,9 @@ window.__ModuleLoader__.load({
       quietMentions: 'A mention breaks the silence',
       keywords: 'React filter keywords, comma separated',
       strangers: 'Unknown numbers',
+      messageRefusal: 'Text sent to an unauthorized number',
+      messagePaused: 'Text sent while the channel is paused',
+      messageHelp: 'Text returned by /help',
       save: 'Save',
       saving: 'Saving...',
       saved: 'Saved',
@@ -97,6 +100,9 @@ window.__ModuleLoader__.load({
       quietMentions: 'Mencao fura o silencio',
       keywords: 'Palavras do filtro de reacao, separadas por virgula',
       strangers: 'Numeros desconhecidos',
+      messageRefusal: 'Texto enviado a um numero nao autorizado',
+      messagePaused: 'Texto enviado enquanto o canal esta pausado',
+      messageHelp: 'Texto devolvido por /help',
       save: 'Salvar',
       saving: 'Salvando...',
       saved: 'Salvo',
@@ -137,6 +143,9 @@ window.__ModuleLoader__.load({
       { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions' },
       { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true },
       { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'] },
+      { key: 'messageRefusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal' },
+      { key: 'messagePaused', path: ['messagePaused'], kind: 'area', label: 'messagePaused' },
+      { key: 'messageHelp', path: ['messageHelp'], kind: 'area', label: 'messageHelp' },
     ];
 
     const styles = {

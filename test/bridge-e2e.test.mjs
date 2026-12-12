@@ -315,3 +315,26 @@ t('a paused state written before a message survives the process that wrote it', 
     h.cleanup();
   }
 });
+
+t('the refusal line comes from the configuration', async () => {
+  const h = harness({ messageRefusal: 'Quem e voce?' });
+  try {
+    await h.bridge.handleInbound(dm(STRANGER, 'oi'));
+    assert.equal(h.created.length, 0);
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].text, 'Quem e voce?');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('strangers set to ignore keeps the chat silent', async () => {
+  const h = harness({ strangers: 'ignore' });
+  try {
+    await h.bridge.handleInbound(dm(STRANGER, 'oi'));
+    assert.equal(h.created.length, 0);
+    assert.equal(h.sent.length, 0);
+  } finally {
+    h.cleanup();
+  }
+});

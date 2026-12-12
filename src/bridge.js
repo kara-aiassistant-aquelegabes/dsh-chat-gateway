@@ -13,20 +13,7 @@ import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
 import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
-import { chunkText, plainForChat } from './text.js';
-
-export const HELP_TEXT = [
-  'Comandos do canal:',
-  '/help mostra esta lista',
-  '/new encerra a sessão atual e abre outra',
-  '/ping mostra o estado da conexão',
-  '/pause cala o canal até /resume',
-  '/resume reabre o canal',
-  '/send <caminho> envia um arquivo local para este chat',
-].join('\n');
-
-const REFUSAL = 'Número não autorizado neste canal.';
-const PAUSED = 'Canal pausado. Use /resume para reabrir.';
+import { chunkText, maskPhone, plainForChat } from './text.js';
 
 /** Split a command line into its verb and argument. */
 export function parseCommand(text) {
@@ -87,14 +74,15 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const chatJid = record.chatJid;
     switch (command.verb) {
       case '/help':
-        await send(chatJid, HELP_TEXT);
+        await send(chatJid, snapshot.messages.help);
         return true;
       case '/ping': {
         const status = driver.status();
         const preset = record.group ? snapshot.group.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
+        const own = status.ownUser ? maskPhone(status.ownUser) : 'desconhecido';
         await send(
           chatJid,
-          [`Conectado: ${status.connected ? 'sim' : 'não'}`, `Número: ${status.ownUser || 'desconhecido'}`, `Preset: ${preset || 'não definido'}`].join('\n'),
+          [`Conectado: ${status.connected ? 'sim' : 'não'}`, `Número: ${own}`, `Preset: ${preset || 'não definido'}`].join('\n'),
         );
         return true;
       }
@@ -105,7 +93,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       }
       case '/pause':
         setPaused(stateFile(), true);
-        await send(chatJid, PAUSED);
+        await send(chatJid, snapshot.messages.paused);
         return true;
       case '/resume':
         setPaused(stateFile(), false);
@@ -159,7 +147,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     if (isPaused(stateFile())) {
       if (!record.group && !pausedNotice.has(canonicalUser)) {
         pausedNotice.add(canonicalUser);
-        await send(record.chatJid, PAUSED);
+        await send(record.chatJid, snapshot.messages.paused);
       }
       log(`${kind} ${record.chatJid} ignored: channel paused`);
       return;
@@ -182,7 +170,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
 
     if (decision.action === 'refuse') {
       log(`${kind} ${record.chatUser} refused: ${decision.reason}`);
-      await send(record.chatJid, REFUSAL);
+      await send(record.chatJid, snapshot.messages.refusal);
       return;
     }
     if (decision.action === 'leave') {

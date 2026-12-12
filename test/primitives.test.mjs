@@ -13,7 +13,7 @@ import {
   markAuthInvalid,
   setPaused,
 } from '../src/state.js';
-import { chunkText, plainForChat } from '../src/text.js';
+import { chunkText, maskPhone, plainForChat } from '../src/text.js';
 
 const dir = () => {
   const path = mkdtempSync(join(tmpdir(), 'chat-gateway-test-'));
@@ -55,6 +55,14 @@ test('plainForChat drops code fences and heading markers', () => {
   assert.equal(out.includes('## '), false);
   assert.match(out, /título/);
   assert.match(out, /const a = 1;/);
+});
+
+test('maskPhone keeps the last four digits and the original length', () => {
+  assert.equal(maskPhone('5511999999999'), '*********9999');
+  assert.equal(maskPhone('+55 11 99999-9999'), '*********9999');
+  assert.equal(maskPhone('1234'), '****');
+  assert.equal(maskPhone(''), '');
+  assert.equal(maskPhone('00001111'), '****1111');
 });
 
 test('turn counters run out at the limit and are pruned by the hour', () => {
