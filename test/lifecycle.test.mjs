@@ -66,3 +66,28 @@ test('a disabled channel ignores a directory change', () => {
   const plan = planTransition(state({ started: false }), { ...base, enabled: false, authDir: '/tmp/other' });
   assert.deepEqual([plan.stop, plan.reset, plan.start], [false, false, false]);
 });
+
+test('a reset left on at startup with a healthy credential is consumed, not obeyed', () => {
+  const plan = planTransition(state({ hasCredential: true, firstRun: true }), { ...base, pairingReset: true });
+  assert.deepEqual([plan.stop, plan.reset, plan.start], [false, false, true]);
+  assert.equal(plan.staleReset, true, 'the operator should be told the leftover flag was ignored');
+});
+
+test('a reset left on at startup without a credential does pair', () => {
+  const plan = planTransition(state({ hasCredential: false, firstRun: true }), { ...base, pairingReset: true });
+  assert.equal(plan.reset, true);
+  assert.equal(plan.staleReset, false);
+  assert.equal(plan.start, true);
+});
+
+test('a reset left on at startup with an invalid credential does pair', () => {
+  const plan = planTransition(state({ hasCredential: true, authInvalid: true, firstRun: true }), { ...base, pairingReset: true });
+  assert.equal(plan.reset, true);
+  assert.equal(plan.staleReset, false);
+});
+
+test('a reset switched on after the first tick is honoured', () => {
+  const plan = planTransition(state({ started: true, hasCredential: true, firstRun: false }), { ...base, pairingReset: true });
+  assert.equal(plan.reset, true);
+  assert.equal(plan.staleReset, false);
+});

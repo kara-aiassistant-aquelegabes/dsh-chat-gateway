@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.6 — 2026-12-11
+
+- `pairingReset` left switched on no longer wipes a healthy credential when
+  the process restarts. A reset found already on at startup, with a usable
+  credential and no logged-out marker, is consumed without acting and logged as
+  a leftover, so the documented "turn it on, pair, turn it off" flow stays
+  safe against an accidental reload. A reset switched on while the process runs
+  is still honoured, and a missing or logged-out credential still pairs.
+- Four more lifecycle cases cover those branches.
+
 ## 0.1.5 — 2026-12-11
 
 - Eleven integration tests drive the real bridge and runtime through fake

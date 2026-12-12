@@ -8,7 +8,7 @@
  * needs a restart.
  */
 
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createBridge } from './bridge.js';
 import { Config, resolveConfig } from './config.js';
@@ -38,6 +38,7 @@ const HOLDER = {
   runtime: null,
   started: false,
   lastPairingReset: false,
+  firstRun: true,
   timer: null,
   log: null,
 };
@@ -111,10 +112,22 @@ function reconcile(getSnapshot) {
   }
 
   const plan = planTransition(
-    { started: HOLDER.started, lastPairingReset: HOLDER.lastPairingReset, authInvalid, authDir: HOLDER.authDir },
+    {
+      started: HOLDER.started,
+      lastPairingReset: HOLDER.lastPairingReset,
+      authInvalid,
+      authDir: HOLDER.authDir,
+      hasCredential: existsSync(join(snapshot.authDir, 'creds.json')),
+      firstRun: HOLDER.firstRun,
+    },
     snapshot,
   );
+  HOLDER.firstRun = false;
   HOLDER.lastPairingReset = plan.lastPairingReset;
+
+  if (plan.staleReset) {
+    log('pairingReset is still on from a previous session and the credential looks healthy; switch it off instead (no reset was performed)');
+  }
 
   const replaced = ensureDriver(snapshot.authDir);
   if (replaced) HOLDER.started = false;
