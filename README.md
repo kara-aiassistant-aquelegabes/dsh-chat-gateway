@@ -256,11 +256,12 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The suite covers routing, group policy, session ids, model resolution, text
-shaping, state and the channel lifecycle with no socket and no DSH process. The
-integration cases drive the real bridge and runtime through fake agents; they
-import the `@deepseek-ai/*` packages the host supplies, so on a runner without them
-those cases are skipped with a stated reason instead of failing.
+The suite has 104 cases and covers routing, identity matching, group policy,
+session ids and rotation, model resolution, text shaping and section splitting,
+state and the channel lifecycle with no socket and no DSH process. The integration
+cases drive the real bridge and runtime through fake agents; they import the
+`@deepseek-ai/*` packages the host supplies, so on a runner without them those
+cases are skipped with a stated reason instead of failing.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.
