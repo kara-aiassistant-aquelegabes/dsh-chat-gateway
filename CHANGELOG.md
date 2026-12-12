@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.23 — 2026-12-12
+
+- Fixed the model catalog route answering 404 on a fresh boot. It was registered
+  by reading `webServer` eagerly inside `apply`, and that service is not mounted
+  yet at that point, so the route only appeared after an incidental remount. The
+  registration now runs inside `ctx.inject(['webServer'], ...)`, and the page
+  falls back to the text field when the service never arrives.
+- The handler reads the runtime lazily, so a request that arrives during a
+  remount answers with the current catalog instead of throwing.
+- Verification: `GET /kara-chat-gateway/models` must answer 200 with JSON on a
+  fresh boot, before any remount.
+
 ## 0.1.22 — 2026-12-12
 
 - Fixed the reconnect loop found in the Web log: `connected as ...` and

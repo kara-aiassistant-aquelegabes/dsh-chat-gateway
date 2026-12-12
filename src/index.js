@@ -251,8 +251,16 @@ export function apply(ctx, rawConfig = {}) {
 
   // The page cannot read the llm service, so it asks this bundle's own route.
   // The payload is read-only: no writes, and only the catalog plus the policy.
-  const webServer = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
-  if (webServer?.register) {
+  //
+  // The registration goes through `ctx.inject` because `webServer` may not be
+  // mounted yet when this plugin applies; reading it eagerly left the route at
+  // 404 until the plugin happened to be remounted, which is what happened on
+  // 12/12 when the page loaded before the HTTP surface existed.
+  const registerModelsRoute = (webServer) => {
+    if (!webServer?.register) {
+      log('webServer is unavailable; the model catalog will fall back to a text field');
+      return undefined;
+    }
     const handler = async (req, res) => {
       const origin = req.headers?.origin;
       const host = req.headers?.host;
@@ -277,7 +285,7 @@ export function apply(ctx, rawConfig = {}) {
       const snapshot = getSnapshot();
       let providers = [];
       try {
-        providers = await HOLDER.runtime.listModels();
+        providers = (await HOLDER.runtime?.listModels?.()) ?? [];
       } catch (error) {
         log(`model catalog failed: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -285,14 +293,24 @@ export function apply(ctx, rawConfig = {}) {
         providers,
         defaultModel: snapshot.defaultModel ? formatModel(snapshot.defaultModel) : '',
         allowedModels: snapshot.allowedModels,
-        hostDefault: formatModel(HOLDER.runtime.hostDefault?.() ?? null),
+        hostDefault: formatModel(HOLDER.runtime?.hostDefault?.() ?? null),
       });
       res.setHeader('content-type', 'application/json; charset=utf-8');
       res.setHeader('cache-control', 'no-store');
       res.statusCode = 200;
       res.end(body);
     };
-    ctx.effect(() => webServer.register({ kind: 'prefix', path: MODELS_ROUTE, handler }), 'kara-chat-gateway: models route');
+    return webServer.register({ kind: 'prefix', path: MODELS_ROUTE, handler });
+  };
+
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['webServer'], (child) => {
+      child.effect(() => registerModelsRoute(child.webServer) ?? (() => {}), 'kara-chat-gateway: models route');
+    });
+  } else {
+    const webServer = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
+    const dispose = registerModelsRoute(webServer);
+    if (typeof dispose === 'function') ctx.effect(() => dispose, 'kara-chat-gateway: models route');
   }
 
   log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');
