@@ -205,29 +205,32 @@ window.__ModuleLoader__.load({
       button: { font: 'inherit', padding: '6px 12px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit', cursor: 'pointer' },
       status: { fontSize: '12px', opacity: 0.75 },
       note: { fontSize: '13px', opacity: 0.7 },
-      // The active tab is a filled pill, not an underline: a border-based
-      // indicator inherits whatever border the host page sets on buttons, which
-      // made every tab look selected at once.
+      // Tabs are plain divs on purpose. The host page ships its own `button`
+      // styles that survive an inline reset, which made every tab render as a
+      // bordered button; a div has no native chrome to fight.
       tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', paddingBottom: '2px' },
       panel: { display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '6px' },
       tab: {
         font: 'inherit',
         fontSize: '13px',
+        lineHeight: '20px',
         padding: '6px 11px',
-        border: '0.5px solid transparent',
+        border: 'none',
         borderRadius: '6px',
         background: 'transparent',
+        boxShadow: 'none',
+        outline: 'none',
+        appearance: 'none',
         color: 'var(--dsw-alias-label-tertiary)',
-        textDecoration: 'none',
         cursor: 'pointer',
+        userSelect: 'none',
         display: 'flex',
         alignItems: 'center',
         gap: '6px',
       },
       tabActive: {
         color: 'var(--dsw-alias-label-primary)',
-        borderColor: 'var(--dsw-alias-border-l2)',
-        background: 'var(--dsw-alias-bg-l2, rgba(127, 127, 127, 0.14))',
+        background: 'var(--dsw-alias-bg-l2, rgba(127, 127, 127, 0.16))',
         fontWeight: 600,
       },
       tabDot: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-business-primary, currentColor)', display: 'inline-block' },
@@ -386,14 +389,20 @@ window.__ModuleLoader__.load({
           { style: styles.tabs, role: 'tablist' },
           ...TABS.map((tab) =>
             h(
-              'button',
+              'div',
               {
                 key: tab.id,
-                type: 'button',
                 role: 'tab',
+                tabIndex: tab.id === activeTab ? 0 : -1,
                 'aria-selected': tab.id === activeTab,
                 style: { ...styles.tab, ...(tab.id === activeTab ? styles.tabActive : {}) },
                 onClick: () => setActiveTab(tab.id),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setActiveTab(tab.id);
+                  }
+                },
               },
               t(tab.label),
               tabsWithChanges.some((changed) => changed.id === tab.id) ? h('span', { style: styles.tabDot }) : null,

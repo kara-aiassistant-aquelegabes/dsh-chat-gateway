@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.16 — 2026-12-12
+
+- The tabs are plain `div` elements with `role="tab"` and keyboard handling
+  instead of `button`. The host page ships its own button styling that survived
+  an inline reset, so every tab kept rendering as a bordered control even after
+  0.1.15 removed the underline. A div has no native chrome to fight.
+- The tab style now also resets `boxShadow`, `outline` and `appearance` in case
+  the host styling reaches the element anyway.
+
 ## 0.1.15 — 2026-12-12
 
 - Fixed the tab indicator: the active tab used a bottom border colour, and the
