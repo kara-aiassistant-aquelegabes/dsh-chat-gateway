@@ -1,15 +1,17 @@
 {
   "name": "@kara/dsh-chat-gateway",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "In-process chat gateway for DeepSeek Harness: WhatsApp through Baileys, a preset per authorized JID, single-group policy with mention and reaction modes, configured from the Plugins settings page.",
   "type": "module",
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js",
+    "./client": "./client.js",
     "./package.json": "./package.json"
   },
   "files": [
     "src",
+    "client.js",
     "cordis.patch.yml",
     "README.md",
     "CHANGELOG.md",
@@ -40,6 +42,10 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
     }
   },
   "license": "MIT",

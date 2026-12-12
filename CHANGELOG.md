@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.7 — 2026-12-11
+
+- Configuration page on the Plugins screen. The package now ships a client half
+  (`dsh.client`, `./client` export) that registers into the `plugins.row.config`
+  slot under `@kara/dsh-chat-gateway#kara-chat-gateway`. Without it the row had
+  no Configure control: the Plugins page does not generate a page from the
+  schema on its own, it renders the pages plugins contribute.
+- The page edits every field through path operations with the host revision
+  guard, in English and Brazilian Portuguese, and shows a summary line on the
+  plugin card.
+- The integration harness disables the silence window, so the suite no longer
+  depends on the wall clock (it used to fail between 23:00 and 07:00).
+
 ## 0.1.6 — 2026-12-11
 
 - `pairingReset` left switched on no longer wipes a healthy credential when

@@ -112,6 +112,10 @@ function harness(overrides = {}) {
       enabled: true,
       authDir,
       workspace: '/app/data',
+      // The silence window is covered by the pure suite; here it must not
+      // depend on the wall clock, so from === to disables it.
+      quietFrom: '00:00',
+      quietTo: '00:00',
       routes: [
         { jid: AUTH, preset: 'alpha', label: 'owner' },
         { jid: PARTNER, preset: 'beta' },

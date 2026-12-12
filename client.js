@@ -1,0 +1,327 @@
+/**
+ * Configuration page for the WhatsApp channel, rendered on the Plugins page.
+ *
+ * The page registers into `plugins.row.config` under
+ * `<package>#<row id>`, the key the Plugins page derives from the bundle and
+ * the row its patch declares, so the row gets a Configure control and this form
+ * opens on its own page. The page owner passes `form`, whose `state` is the
+ * settings snapshot `{ value, writable, revision }` for the namespace named
+ * after the row id.
+ *
+ * Every field maps one to one onto the Host Config schema, and the save writes
+ * path operations, so the Host merges exactly what changed and keeps the
+ * revision guard.
+ *
+ * @module @kara/dsh-chat-gateway/client
+ */
+window.__ModuleLoader__.load({
+  id: '@kara/dsh-chat-gateway',
+  factory(require) {
+    const React = require('react');
+    const h = React.createElement;
+
+    /** Locale namespace owned by this client half. */
+    const NS = 'kara-chat-gateway';
+
+    /** Bundle and row this page configures. */
+    const ROW_KEY = '@kara/dsh-chat-gateway#kara-chat-gateway';
+
+    const en = {
+      summary: 'WhatsApp channel: routes, single group and limits',
+      title: 'WhatsApp channel',
+      intro:
+        'Each authorized number runs its own preset. Only the senders listed for the group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
+      enabled: 'Channel enabled',
+      pairing: 'Pairing reset (turn on to pair, turn off afterwards)',
+      authDir: 'Credential directory',
+      workspace: 'Working directory for chat sessions',
+      routes: 'Routes, one per line: jid=preset',
+      routesHint: 'Phone in E.164 or a full JID, then the preset for that person.',
+      defaultPreset: 'Fallback preset for an unlisted but allowed JID (empty refuses)',
+      groupJid: 'Authorized group JID',
+      groupPreset: 'Preset for that group',
+      groupMode: 'Group mode',
+      groupSenders: 'Group senders, one JID per line (empty uses every route)',
+      foreign: 'Other groups',
+      context: 'Group messages injected as context',
+      media: 'Process images in the group',
+      maxTurns: 'Turns per chat per hour',
+      quietFrom: 'Silence starts',
+      quietTo: 'Silence ends',
+      quietMentions: 'A mention breaks the silence',
+      keywords: 'React filter keywords, comma separated',
+      strangers: 'Unknown numbers',
+      save: 'Save',
+      saving: 'Saving...',
+      saved: 'Saved',
+      refused: 'The Host refused the change',
+      failed: 'Could not save',
+      dirty: 'Unsaved changes',
+      clear: 'Clear this group',
+      readOnly: 'This entry cannot be edited from here.',
+      unavailable: 'Configuration is not available yet.',
+      modeMention: 'mention: answer only when addressed',
+      modeReact: 'react: react when the filter matches',
+      modeAlways: 'always: answer every authorized sender',
+      modeOff: 'off: silence',
+      leave: 'leave: exit the group',
+      ignore: 'ignore: stay silent',
+      refuse: 'refuse: answer with the refusal line',
+      ignoreStranger: 'ignore: stay silent',
+    };
+
+    const ptBR = {
+      summary: 'Canal WhatsApp: rotas, grupo unico e limites',
+      title: 'Canal WhatsApp',
+      intro:
+        'Cada numero autorizado roda com o preset dele. So os remetentes listados para o grupo disparam turno no grupo; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
+      enabled: 'Canal ligado',
+      pairing: 'Reset de pareamento (ligue para parear, desligue depois)',
+      authDir: 'Diretorio da credencial',
+      workspace: 'Diretorio de trabalho das sessoes',
+      routes: 'Rotas, uma por linha: jid=preset',
+      routesHint: 'Numero em E.164 ou JID completo, depois o preset da pessoa.',
+      defaultPreset: 'Preset padrao para JID liberado mas sem rota (vazio recusa)',
+      groupJid: 'JID do grupo autorizado',
+      groupPreset: 'Preset desse grupo',
+      groupMode: 'Modo do grupo',
+      groupSenders: 'Remetentes do grupo, um JID por linha (vazio usa as rotas)',
+      foreign: 'Outros grupos',
+      context: 'Mensagens do grupo injetadas como contexto',
+      media: 'Processar imagens no grupo',
+      maxTurns: 'Turnos por chat por hora',
+      quietFrom: 'Silencio comeca',
+      quietTo: 'Silencio termina',
+      quietMentions: 'Mencao fura o silencio',
+      keywords: 'Palavras do filtro de reacao, separadas por virgula',
+      strangers: 'Numeros desconhecidos',
+      save: 'Salvar',
+      saving: 'Salvando...',
+      saved: 'Salvo',
+      refused: 'O Host recusou a mudanca',
+      failed: 'Nao foi possivel salvar',
+      dirty: 'Alteracoes nao salvas',
+      clear: 'Limpar este grupo',
+      readOnly: 'Esta entrada nao pode ser editada daqui.',
+      unavailable: 'A configuracao ainda nao esta disponivel.',
+      modeMention: 'mention: responde so quando chamada',
+      modeReact: 'react: reage quando o filtro casa',
+      modeAlways: 'always: responde todo remetente autorizado',
+      modeOff: 'off: silencio',
+      leave: 'leave: sai do grupo',
+      ignore: 'ignore: fica calado',
+      refuse: 'refuse: responde a linha de recusa',
+      ignoreStranger: 'ignore: fica calado',
+    };
+
+    const FIELDS = [
+      { key: 'enabled', path: ['enabled'], kind: 'boolean', label: 'enabled' },
+      { key: 'pairingReset', path: ['pairingReset'], kind: 'boolean', label: 'pairing' },
+      { key: 'authDir', path: ['authDir'], kind: 'text', label: 'authDir', wide: true },
+      { key: 'workspace', path: ['workspace'], kind: 'text', label: 'workspace', wide: true },
+      { key: 'routesText', path: ['routesText'], kind: 'area', label: 'routes', hint: 'routesHint' },
+      { key: 'defaultDmPreset', path: ['defaultDmPreset'], kind: 'text', label: 'defaultPreset' },
+      { key: 'groupJid', path: ['groupJid'], kind: 'text', label: 'groupJid', wide: true },
+      { key: 'groupPreset', path: ['groupPreset'], kind: 'text', label: 'groupPreset' },
+      { key: 'groupMode', path: ['groupMode'], kind: 'select', label: 'groupMode', options: ['mention', 'react', 'always', 'off'], optionLabels: ['modeMention', 'modeReact', 'modeAlways', 'modeOff'] },
+      { key: 'groupSendersText', path: ['groupSendersText'], kind: 'area', label: 'groupSenders' },
+      { key: 'foreignGroups', path: ['foreignGroups'], kind: 'select', label: 'foreign', options: ['leave', 'ignore'], optionLabels: ['leave', 'ignore'] },
+      { key: 'groupContextMessages', path: ['groupContextMessages'], kind: 'number', label: 'context', min: 0, max: 200 },
+      { key: 'mediaInGroups', path: ['mediaInGroups'], kind: 'boolean', label: 'media' },
+      { key: 'maxTurnsPerHour', path: ['maxTurnsPerHour'], kind: 'number', label: 'maxTurns', min: 1, max: 600 },
+      { key: 'quietFrom', path: ['quietFrom'], kind: 'text', label: 'quietFrom' },
+      { key: 'quietTo', path: ['quietTo'], kind: 'text', label: 'quietTo' },
+      { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions' },
+      { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true },
+      { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'] },
+    ];
+
+    const styles = {
+      page: { display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '720px' },
+      row: { display: 'flex', flexDirection: 'column', gap: '5px' },
+      inline: { display: 'flex', alignItems: 'center', gap: '8px' },
+      label: { fontSize: '13px', fontWeight: 500 },
+      hint: { fontSize: '12px', opacity: 0.65 },
+      input: { width: '100%', font: 'inherit', padding: '6px 8px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
+      area: { width: '100%', minHeight: '74px', font: 'inherit', fontFamily: 'monospace', padding: '6px 8px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
+      select: { font: 'inherit', padding: '5px 6px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
+      footer: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px' },
+      button: { font: 'inherit', padding: '6px 12px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit', cursor: 'pointer' },
+      status: { fontSize: '12px', opacity: 0.75 },
+      note: { fontSize: '13px', opacity: 0.7 },
+    };
+
+    /** Read the form draft from the settings snapshot. */
+    function readDraft(state) {
+      const value = (state && state.value) || {};
+      const draft = {};
+      for (const field of FIELDS) {
+        const raw = value[field.key];
+        draft[field.key] = field.kind === 'boolean' ? raw === true : raw === undefined || raw === null ? '' : String(raw);
+      }
+      return draft;
+    }
+
+    /** Path operations for every field whose draft differs from the snapshot. */
+    function changes(draft, state) {
+      const value = (state && state.value) || {};
+      const ops = [];
+      for (const field of FIELDS) {
+        const raw = value[field.key];
+        if (field.kind === 'boolean') {
+          const wanted = draft[field.key] === true;
+          if (wanted !== (raw === true)) ops.push({ op: 'set', path: field.path, value: wanted });
+          continue;
+        }
+        if (field.kind === 'number') {
+          const wanted = Number(draft[field.key]);
+          if (!Number.isFinite(wanted)) continue;
+          if (wanted !== Number(raw)) ops.push({ op: 'set', path: field.path, value: wanted });
+          continue;
+        }
+        const wanted = String(draft[field.key] ?? '');
+        const current = raw === undefined || raw === null ? '' : String(raw);
+        if (wanted !== current) ops.push({ op: 'set', path: field.path, value: wanted });
+      }
+      return ops;
+    }
+
+    /** Summary line shown on the plugin card before it is opened. */
+    function summaryOf(props) {
+      const value = (props.form && props.form.state && props.form.state.value) || {};
+      const routes = String(value.routesText || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith('#')).length;
+      const group = value.groupJid ? 'group set' : 'no group';
+      const state = value.enabled === true ? 'enabled' : 'disabled';
+      return `${state}, ${routes} route(s), ${group}`;
+    }
+
+    function RowConfigPage(props) {
+      const { view, form, t } = props;
+      const state = form && form.state;
+      const revision = state && state.revision;
+      const [draft, setDraft] = React.useState(() => readDraft(state));
+      const [status, setStatus] = React.useState('idle');
+
+      React.useEffect(() => {
+        setDraft(readDraft(state));
+        setStatus('idle');
+      }, [revision]);
+
+      if (view === 'summary') return h('span', null, t('summary'));
+      if (form === undefined) return h('p', { style: styles.note }, t('unavailable'));
+
+      const editable = state && state.writable === true && status !== 'saving';
+      const pending = changes(draft, state).length;
+
+      function update(key) {
+        return (event) => {
+          const target = event.target;
+          const value = target.type === 'checkbox' ? target.checked : target.value;
+          setDraft((current) => ({ ...current, [key]: value }));
+          setStatus('idle');
+        };
+      }
+
+      function save() {
+        const ops = changes(draft, state);
+        if (ops.length === 0) return;
+        setStatus('saving');
+        Promise.resolve(form.mutate(ops, state.revision)).then(
+          (accepted) => setStatus(accepted === false ? 'refused' : 'saved'),
+          () => setStatus('failed'),
+        );
+      }
+
+      function control(field) {
+        const id = 'chat-gateway-' + field.key;
+        const value = draft[field.key];
+        if (field.kind === 'boolean') {
+          return h(
+            'span',
+            { style: styles.inline },
+            h('input', { id, type: 'checkbox', checked: value === true, disabled: !editable, onChange: update(field.key) }),
+            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+          );
+        }
+        if (field.kind === 'select') {
+          return h(
+            'div',
+            { style: styles.row },
+            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+            h(
+              'select',
+              { id, style: styles.select, value: value, disabled: !editable, onChange: update(field.key) },
+              field.options.map((option, index) => h('option', { key: option, value: option }, t(field.optionLabels[index]))),
+            ),
+          );
+        }
+        if (field.kind === 'area') {
+          return h(
+            'div',
+            { style: styles.row },
+            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+            h('textarea', { id, style: styles.area, value: value, disabled: !editable, onChange: update(field.key), spellCheck: false }),
+            field.hint ? h('span', { style: styles.hint }, t(field.hint)) : null,
+          );
+        }
+        return h(
+          'div',
+          { style: styles.row },
+          h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+          h('input', {
+            id,
+            style: styles.input,
+            type: field.kind === 'number' ? 'number' : 'text',
+            min: field.min,
+            max: field.max,
+            value: value,
+            disabled: !editable,
+            onChange: update(field.key),
+            spellCheck: false,
+          }),
+        );
+      }
+
+      return h(
+        'div',
+        { style: styles.page },
+        h('h3', { style: { margin: 0, fontSize: '16px' } }, t('title')),
+        h('p', { style: styles.note }, t('intro')),
+        state && state.writable !== true ? h('p', { style: styles.note }, t('readOnly')) : null,
+        ...FIELDS.map(control),
+        h(
+          'div',
+          { style: styles.footer },
+          h('button', { type: 'button', style: styles.button, disabled: !editable || pending === 0, onClick: save }, status === 'saving' ? t('saving') : t('save')),
+          h(
+            'span',
+            { style: styles.status },
+            status === 'saved'
+              ? t('saved')
+              : status === 'refused'
+                ? t('refused')
+                : status === 'failed'
+                  ? t('failed')
+                  : pending > 0
+                    ? t('dirty')
+                    : '',
+          ),
+        ),
+      );
+    }
+
+    /** Mount the page while the Plugins slot exists. */
+    function apply(ctx) {
+      const t = ctx.locale.bind(NS);
+      ctx.effect(() => ctx.locale.register(NS, { en, 'pt-BR': ptBR }), 'kara-chat-gateway: dictionaries');
+      ctx.slots.inject('plugins.row.config', () =>
+        ctx.slots.register({ name: 'plugins.row.config', key: ROW_KEY, locale: NS }, RowConfigPage),
+      );
+    }
+
+    return { inject: ['slots', 'locale'], apply };
+  },
+});
