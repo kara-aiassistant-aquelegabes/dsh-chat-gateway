@@ -120,6 +120,11 @@ A chat is not a document. The channel prompt tells the model to write the way
 people write in a chat: one idea per message, two or three lines, answer first and
 reason after, no headings, no tables, no preamble, no closing question.
 
+The harness's own machinery stays out of the chat. The channel prompt forbids
+narrating a conclusion check, an evidence correction, a learning record, a file read
+or a tool call, and a check that changes the answer is delivered as the corrected
+answer instead of a second summary.
+
 When an answer genuinely needs length, the model separates its sections with a
 line of three or more dashes (`---`), and the plugin sends each section as its own
 WhatsApp message, 350 ms apart. A section still larger than the transport limit is

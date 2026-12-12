@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.40 — 2026-12-12
+
+- The channel prompt keeps the harness machinery out of the chat: a conclusion
+  check, an evidence correction, a learning record, a file read and a tool call are
+  not narrated, and a check that changes the answer arrives as the corrected answer
+  instead of a second summary. The rule sits in the channel note, so it covers every
+  preset the channel mounts, groups included, without a copy in each persona.
+- 113 tests, including the note in both the direct and the group case.
+
 ## 0.1.39 — 2026-12-12
 
 - The reply target is registered under the id the agent actually runs on. When a

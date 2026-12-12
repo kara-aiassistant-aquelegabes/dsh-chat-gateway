@@ -41,6 +41,13 @@ test('channelNote states the channel, and the group case adds silence guidance',
   assert.match(group, /silent is a valid answer/);
 });
 
+test('channelNote keeps the harness machinery out of the chat, in both kinds', () => {
+  for (const note of [channelNote({ kind: 'dm' }), channelNote({ kind: 'group' })]) {
+    assert.match(note, /never narrate a conclusion check/);
+    assert.match(note, /send the corrected answer and nothing else/);
+  }
+});
+
 test('imageMediaType accepts the four WhatsApp image types', () => {
   assert.equal(imageMediaType('image/jpeg; charset=binary'), 'image/jpeg');
   assert.equal(imageMediaType('image/png'), 'image/png');

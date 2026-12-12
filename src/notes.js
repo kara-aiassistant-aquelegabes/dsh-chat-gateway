@@ -34,6 +34,7 @@ export function channelNote({ kind, label }) {
     lines.push('In a group, staying silent is a valid answer. React with the whatsapp_react tool when a short acknowledgement fits better than a reply.');
     lines.push('If the message was not addressed to you, do not reply.');
   }
+  lines.push('Internal machinery stays out of the chat: never narrate a conclusion check, an evidence correction, a learning record, a file read or a tool call. When a check changes the answer, send the corrected answer and nothing else.');
   lines.push('The person cannot see this DSH interface, so never point at panels, files or tools it cannot open.');
   return lines.join('\n');
 }
