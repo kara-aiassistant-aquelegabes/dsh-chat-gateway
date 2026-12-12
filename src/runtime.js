@@ -306,7 +306,11 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     await attachWorkspace(effectiveId);
 
     const entry = {
-      sessionId,
+      // The id the agent actually runs on. When a stuck session pushes the chat to
+      // `#2`, this is `#2`, and everything keyed by session has to use it: the
+      // reply target, the title and the workspace tab.
+      sessionId: effectiveId,
+      requestedId: sessionId,
       preset,
       hooks,
       followup: (message) => handle.agent.followup(message),
@@ -316,6 +320,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       },
     };
     live.set(sessionId, entry);
+    if (effectiveId !== sessionId) live.set(effectiveId, entry);
     return entry;
   }
 

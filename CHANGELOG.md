@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.39 — 2026-12-12
+
+- The reply target is registered under the id the agent actually runs on. When a
+  stuck session moved the chat to `#2`, the inbound JID was keyed by the requested
+  id, so every `#2` event was skipped for "no inbound JID" and the answer never
+  left that session. The entry now carries `sessionId` (effective) and
+  `requestedId`, and the bridge keys both.
+- The no-target warning is one line per session instead of one per event; a turn
+  produced a dozen of them.
+- One bubble per answer: the same text to the same chat within two seconds is
+  suppressed, because a session owned by the host can run its own turn for the same
+  message and would otherwise deliver the reply twice.
+- 112 tests, including the effective-id registration and the outbound duplicate.
+
 ## 0.1.38 — 2026-12-12
 
 - A duplicate is now caught by content too, not only by message id. WhatsApp can

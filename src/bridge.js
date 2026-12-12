@@ -34,6 +34,8 @@ const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 const DELIVERY_CACHE = 500;
 /** How long the same chat and text counts as a duplicate, in milliseconds. */
 const CONTENT_WINDOW_MS = 1500;
+/** How long the same text to the same chat counts as an outbound duplicate. */
+const OUTBOUND_WINDOW_MS = 2000;
 
 /**
  * Create the bridge.
@@ -53,6 +55,10 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const delivered = new Map();
   /** Recent chat plus text pairs, for the duplicate that changes the message id. */
   const recentContent = new Map();
+  /** Sessions already reported as having no reply target, to keep the log short. */
+  const unroutable = new Set();
+  /** Recent jid plus text pairs already delivered, to keep one bubble per answer. */
+  const sentRecently = new Map();
   /** Per-chat model chosen with `/model`, keyed by the canonical chat user. */
   const modelOverrides = new Map();
   /**
@@ -100,6 +106,21 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   }
 
   async function send(jid, text) {
+    // One bubble per answer, even when two sessions race for the same chat: a
+    // session owned by the host can run its own turn for the same message, so the
+    // same text would otherwise be delivered twice.
+    const key = `${jid}:${String(text ?? '').trim()}`;
+    const last = sentRecently.get(key);
+    if (last !== undefined && Date.now() - last < OUTBOUND_WINDOW_MS) {
+      log(`outbound duplicate to ${jid} suppressed`);
+      return false;
+    }
+    sentRecently.set(key, Date.now());
+    if (sentRecently.size > DELIVERY_CACHE) {
+      const cutoff = Date.now() - OUTBOUND_WINDOW_MS;
+      for (const [entry, at] of sentRecently) if (at < cutoff) sentRecently.delete(entry);
+    }
+
     // A long answer is delivered as its sections, one WhatsApp message each: a
     // wall of text reads as noise in a chat, and separate bubbles are how the
     // conversation is read on the phone. `---` is the separator the channel note
@@ -367,6 +388,15 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     });
     if (!agent) return;
 
+    // The agent may have landed on a different id than the one requested (a stuck
+    // session moves the chat to `#2`). Its events carry that id, so the reply
+    // target has to be registered under it as well, or every event is skipped for
+    // "no inbound JID" and the answer never leaves.
+    if (agent.sessionId && agent.sessionId !== sessionId) {
+      lastInbound.set(agent.sessionId, { jid: record.chatJid, key: record.key });
+      log(`session ${sessionId} is running as ${agent.sessionId}`);
+    }
+
     const context = record.group ? groupContext(canonicalUser, snapshot.group.contextMessages) : '';
     const body = `${context}${record.text}`.trim() || record.text;
     try {
@@ -391,10 +421,14 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       // a JID rebuilt as `<lid>@s.whatsapp.net` is accepted by the send call but
       // never delivered, which is why commands answered and turns did not.
       // No inbound JID means this session was not the one the message arrived on:
-      // sending anyway produced a bubble nobody received, so skip it and say so.
+      // sending anyway produced a bubble nobody received, so skip it. One line per
+      // session is enough; every event type repeated the same warning.
       const inbound = lastInbound.get(sessionId);
       if (!inbound?.jid) {
-        log(`${sessionId} ${event?.type ?? 'event'} skipped: no inbound JID for this session`);
+        if (!unroutable.has(sessionId)) {
+          unroutable.add(sessionId);
+          log(`${sessionId} has no inbound JID; its events are not sent to WhatsApp`);
+        }
         return;
       }
       const jid = inbound.jid;

@@ -418,6 +418,28 @@ t('the same text under a different message id is also one turn', async () => {
   }
 });
 
+t('the same reply text reaches the chat once', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const jid = `${AUTH}@s.whatsapp.net`;
+    const event = {
+      type: 'assistant/message',
+      data: { message: { content: [{ type: 'text', text: 'mesma resposta' }] } },
+    };
+    // Two sessions can answer the same chat when one is owned by the host; both
+    // events carry the same session here, which is the narrowest form of the race.
+    h.listeners[0]({ header: { id: `chat:whatsapp:${AUTH}:${AUTH}` } }, event);
+    h.listeners[0]({ header: { id: `chat:whatsapp:${AUTH}:${AUTH}` } }, event);
+    await new Promise((resolve) => setImmediate(resolve));
+    const delivered = h.sent.filter((entry) => entry.jid === jid && entry.text === 'mesma resposta');
+    assert.equal(delivered.length, 1, 'the second identical answer must be suppressed');
+    assert.ok(h.logs.some((line) => /outbound duplicate/.test(line)));
+  } finally {
+    h.cleanup();
+  }
+});
+
 t('/new moves the chat to a different session id', async () => {
   const h = harness();
   try {
