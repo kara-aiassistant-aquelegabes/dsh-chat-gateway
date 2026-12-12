@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.22 — 2026-12-12
+
+- Fixed the reconnect loop found in the Web log: `connected as ...` and
+  `reconnecting in 3s` alternating forever. The loader remounts the plugin with a
+  fresh module instance after a package or profile change, and the previous
+  instance never stopped its socket, so two sockets shared one device credential
+  and WhatsApp kept closing one of them.
+- The dispose path now stops the driver and clears the holder, and the live
+  socket is recorded on `globalThis` under a symbol so a new instance stops a
+  stale one before opening its own. One socket per process, whatever the loader
+  does with module instances.
+- 100 tests; the loop itself only shows in the real process, so the check is the
+  log after a restart.
+
 ## 0.1.21 — 2026-12-12
 
 - **Model policy.** `defaultModel` picks the model every chat runs, and

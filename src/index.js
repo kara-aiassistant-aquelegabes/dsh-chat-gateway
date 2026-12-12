@@ -89,6 +89,29 @@ function createDriver(authDir, getSnapshot) {
   return driver;
 }
 
+/**
+ * One socket per process, whatever the loader does with module instances.
+ *
+ * A remount hands this plugin a fresh module state, so `HOLDER` alone cannot see
+ * a socket left behind by the previous instance. The live driver is recorded on
+ * `globalThis` under a symbol and a stale one is stopped: two sockets on one
+ * device credential make WhatsApp close one of them and the channel loops
+ * between connected and reconnecting.
+ */
+const LIVE_SOCKET = Symbol.for('kara.chat-gateway.live-socket');
+
+function adoptSocket() {
+  const previous = globalThis[LIVE_SOCKET];
+  if (previous && previous !== HOLDER.driver) {
+    try {
+      previous.stop();
+    } catch {
+      /* the old socket is already closed */
+    }
+  }
+  globalThis[LIVE_SOCKET] = HOLDER.driver;
+}
+
 /** Replace the driver when the credential directory changes. */
 function ensureDriver(authDir, getSnapshot) {
   if (HOLDER.driver && HOLDER.authDir === authDir) return false;
@@ -98,6 +121,7 @@ function ensureDriver(authDir, getSnapshot) {
   }
   HOLDER.authDir = authDir;
   HOLDER.driver = createDriver(authDir, getSnapshot);
+  adoptSocket();
   return Boolean(HOLDER.driver);
 }
 
@@ -209,6 +233,20 @@ export function apply(ctx, rawConfig = {}) {
       clearInterval(HOLDER.timer);
       HOLDER.timer = null;
     }
+    // The loader remounts this plugin with a fresh module instance after a
+    // profile or package change, so the previous instance must take its socket
+    // down: two live sockets on one device credential make WhatsApp close one
+    // and the channel loops between connected and reconnecting forever.
+    try {
+      HOLDER.driver?.stop();
+    } catch {
+      /* the socket is already gone */
+    }
+    HOLDER.driver = null;
+    HOLDER.started = false;
+    HOLDER.bridge = null;
+    HOLDER.runtime = null;
+    if (globalThis[LIVE_SOCKET]) globalThis[LIVE_SOCKET] = null;
   });
 
   // The page cannot read the llm service, so it asks this bundle's own route.
