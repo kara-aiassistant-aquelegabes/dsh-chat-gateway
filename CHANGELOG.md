@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.26 — 2026-12-12
+
+- Chat sessions land in their workspace tab. DSH groups the session list by
+  Workspace and a session created in-process belongs to none, so it sat in
+  "ungrouped". The runtime now resolves the workspace by path, creates it when it
+  does not exist, and attaches the session after the agent is created.
+- New `sessionGroup` field: the absolute path of the tab the chat sessions land
+  in. Empty falls back to the `workspace` field. A failure to attach is logged
+  and never blocks the turn.
+- Every reply field now shows the variables it accepts under the textarea, so the
+  page no longer hides the `%name%` list in the README.
+- 101 tests, including one that every editable reply declares its variables.
+
 ## 0.1.25 — 2026-12-12
 
 - Fixed a crash that took `dsh web` down with `fatal load failure: session "..."

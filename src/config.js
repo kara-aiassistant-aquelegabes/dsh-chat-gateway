@@ -224,6 +224,11 @@ export const Config = z.object({
     .default(DEFAULT_TURN_FAILED)
     .description('Text sent when a turn could not start. Variable: %reason%.')
     .volatile(),
+  sessionGroup: z
+    .string()
+    .default('')
+    .description('Workspace tab the chat sessions land in, as an absolute path. Empty uses the workspace field.')
+    .volatile(),
   defaultModel: z
     .string()
     .default('')
@@ -533,6 +538,7 @@ export function resolveConfig(raw = {}) {
     enabled: Boolean(field('enabled', false)),
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
     workspace: String(field('workspace', '')).trim(),
+    sessionGroup: String(field('sessionGroup', '')).trim(),
     pairingReset: Boolean(field('pairingReset', false)),
     pairingPhone: String(field('pairingPhone', '')).replace(/[^0-9]/g, ''),
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),

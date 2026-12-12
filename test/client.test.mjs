@@ -218,3 +218,16 @@ test('the page labels follow the DSH interface language, not the plugin locale',
   assert.match(text, /DICT:enabled/, 'field labels come from the DSH dictionary');
   assert.match(text, /DICT:locale/, 'the language field itself is translated by the DSH dictionary');
 });
+
+test('every reply field declares the variables it accepts', () => {
+  const { module } = loadClient();
+  const fields = module.helpers.fields.filter((field) => field.message);
+  assert.equal(fields.length, 14, 'all fourteen canned replies are editable');
+  for (const field of fields) {
+    assert.ok(field.vars && field.vars.includes('%'), `${field.key} must list its variables`);
+  }
+  const ping = fields.find((field) => field.key === 'messagePing');
+  for (const name of ['%connected_status%', '%owned_number%', '%preset%']) {
+    assert.ok(ping.vars.includes(name), name);
+  }
+});

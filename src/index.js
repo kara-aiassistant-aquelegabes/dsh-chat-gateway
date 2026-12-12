@@ -200,7 +200,14 @@ export function apply(ctx, rawConfig = {}) {
 
   // The runtime and bridge are cheap and must exist before the driver can
   // deliver anything; they are rebuilt per plugin instance.
-  HOLDER.runtime = createRuntime(ctx, { cwd: initial.workspace || undefined, sessionPrefix: 'chat', log });
+  HOLDER.runtime = createRuntime(ctx, {
+    cwd: initial.workspace || undefined,
+    sessionPrefix: 'chat',
+    log,
+    // The tab the chat sessions land in: its own field, falling back to the
+    // working directory they already run in.
+    workspacePath: initial.sessionGroup || initial.workspace || undefined,
+  });
   HOLDER.bridge = createBridge({
     getSnapshot,
     runtime: HOLDER.runtime,

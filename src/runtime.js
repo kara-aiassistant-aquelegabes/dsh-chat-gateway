@@ -49,7 +49,7 @@ export function buildReactTool({ onReact, describe }) {
  *
  * @param {object} ctx cordis context of the plugin
  */
-export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) {
+export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, workspacePath }) {
   const live = new Map();
   const selectionRef = { current: undefined, assembled: undefined };
   const listeners = new Set();
@@ -237,6 +237,11 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
       log(`agent error on ${sessionId}: ${reason instanceof Error ? reason.message : String(reason)}`);
     });
 
+    // Put the session in its workspace tab. DSH groups the session list by
+    // Workspace, and a session created in-process belongs to none, so it would
+    // sit in "ungrouped" until somebody dragged it by hand.
+    await attachWorkspace(sessionId);
+
     const entry = {
       sessionId,
       preset,
@@ -249,6 +254,26 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
     };
     live.set(sessionId, entry);
     return entry;
+  }
+
+  /**
+   * Attach a session to the workspace tab it should appear in, creating the
+   * workspace when that path is not registered yet. A failure here is cosmetic,
+   * so it is logged and never thrown.
+   */
+  async function attachWorkspace(sessionId) {
+    const target = String(workspacePath ?? '').trim();
+    if (!target) return;
+    const workspaces = get('workspaces');
+    if (!workspaces?.resolveByPath || !workspaces?.create) return;
+    try {
+      const existing = await workspaces.resolveByPath(target);
+      const workspace = existing ?? (await workspaces.create(target));
+      if (workspace?.attachSession) await workspace.attachSession(sessionId);
+      if (!existing) log(`created the workspace tab ${target} for the chat sessions`);
+    } catch (error) {
+      log(`workspace attach for ${sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async function destroyAgent(sessionId) {
