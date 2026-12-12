@@ -198,8 +198,11 @@ DSH session list.
 A session is named when it is created, as `{date}_{chat jid}_{session id}`, with the
 date in the zone set by `sessionTitleZone` (empty uses the process timezone, an
 unknown zone falls back to UTC). Without that, DSH would name it after the first
-message, so a chat starting with "oi" would list as "oi". A resumed session keeps
-its title, which is what lets an operator rename it by hand and keep the name.
+message, so a chat starting with "oi" would list as "oi". The rename is followed by
+a durability barrier, because the sidebar builds its list from the stored log: a
+title still in memory shows the session as "Untitled" until it is opened. A resumed
+session keeps an existing title, so a rename done by hand survives, and a session
+with no title at all gets the computed one.
 
 The id after `/new` is persisted in `state.json`, so a restart resumes the session
 the chat is actually in. A stored session created in a different working directory

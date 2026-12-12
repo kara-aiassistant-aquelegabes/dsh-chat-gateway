@@ -288,9 +288,9 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     });
 
     // Name the session before the first message settles a title from its text.
-    // Only on create: renaming a resumed session would overwrite a title the
-    // operator set by hand in the session list.
-    if (createdNow && title) renameSession(handle.agent, title);
+    // A session that already has a title keeps it, so a rename done by hand in the
+    // session list survives a resume.
+    ensureSessionTitle(handle.agent, title, createdNow);
 
     // Put the session in its workspace tab. DSH groups the session list by
     // Workspace, and a session created in-process belongs to none, so it would
@@ -317,21 +317,36 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
    * so it is logged and never thrown.
    */
   /**
-   * Give a freshly created session its explicit title.
+   * Give the session its explicit title, then push it to disk.
    *
    * DSH names a session from its first user message, so a chat starting with "oi"
-   * would be listed as "oi". The title service pins an explicit title instead. A
-   * failure here is cosmetic and never blocks the turn.
+   * would be listed as "oi". The title service pins an explicit title instead.
+   * A session that already has one keeps it on resume, which is what preserves a
+   * rename done by hand in the session list.
+   *
+   * The title is a session event, so it has to reach the stored log before the
+   * sidebar rebuilds its list: without the durability barrier the session shows as
+   * "Untitled" until it is opened, and opening it folds the event that names it.
    */
-  function renameSession(agent, text) {
+  function ensureSessionTitle(agent, text, isNew) {
     const service = get('sessionTitle');
     const session = agent?.session;
-    if (!service?.rename || !session) return;
+    if (!service?.rename || !session || !text) return;
     try {
+      const current = service.get?.(session);
+      const existing = String(typeof current === 'string' ? current : current?.title ?? '').trim();
+      if (existing.length > 0 && !isNew) return;
       service.rename(session, text);
       log(`session ${session.id} named "${text}"`);
     } catch (error) {
       log(`session ${session.id} could not be renamed: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+    const persistence = get('sessionPersistence');
+    if (persistence?.flushAll) {
+      Promise.resolve()
+        .then(() => persistence.flushAll())
+        .catch((error) => log(`title flush failed: ${error instanceof Error ? error.message : String(error)}`));
     }
   }
 

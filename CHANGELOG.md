@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.36 — 2026-12-12
+
+- The title reaches the stored log as soon as the session is named: a durability
+  barrier runs after the rename, so the sidebar does not rebuild its list from a
+  log without the title and show the session as "Untitled" until it is opened. The
+  title itself was already stored correctly, which the session log confirms.
+- A resumed session with no title at all gets the computed one, which covers chats
+  created before this feature. A session that already has a title keeps it, so a
+  rename done by hand in the session list survives.
+- 108 tests.
+
 ## 0.1.35 — 2026-12-12
 
 - A session created in an older working directory is no longer reused. Its stored
