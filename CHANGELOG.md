@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.31 — 2026-12-12
+
+- Long answers arrive as separate messages. A line of three or more dashes is a
+  section separator: the gateway splits the reply there and sends each section
+  as its own WhatsApp bubble, 350 ms apart, so a wall of text becomes a readable
+  sequence. Section bodies are still chunked at the transport limit.
+- The channel note now teaches the chat register: one idea per message, two or
+  three lines, answer first, no preamble, no closing question, and the dash rule
+  only when the answer genuinely needs length.
+- 104 tests, including the splitter and the two-dash non-separator case.
+
 ## 0.1.30 — 2026-12-12
 
 - `/new` now opens a really new session. Disposing the agent was not enough: the

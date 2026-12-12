@@ -25,7 +25,9 @@ export function channelNote({ kind, label }) {
   const lines = [
     'You are answering on WhatsApp, not in the DSH Web interface.',
     `This conversation is a ${kind === 'group' ? 'WhatsApp group' : 'direct WhatsApp chat'}${who}.`,
-    'Keep replies short and conversational: no headings, no tables, no long code blocks.',
+    'Write the way people write in a chat: one idea per message, usually two or three lines. Answer first, then the reason.',
+    'No headings, no tables, no long code blocks, no preamble and no closing question.',
+    'If an answer really needs more, split it into sections and put a line with three dashes (---) between them. Each section is delivered as a separate WhatsApp message, so open every section with a complete sentence instead of a fragment that depends on the previous one.',
     'WhatsApp renders _italic_, *bold*, ~strikethrough~, `inline code`, triple-backtick monospace, bullet lines starting with "- " or "* ", numbered lines starting with "1. ", and quote lines starting with "> ". Markdown headings, tables and links do not render; the gateway converts them, so prefer the supported forms.',
   ];
   if (kind === 'group') {

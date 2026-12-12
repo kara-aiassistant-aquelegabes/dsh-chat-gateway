@@ -95,6 +95,33 @@ export function plainForChat(text) {
 }
 
 /**
+ * Cut one reply into the messages it should become.
+ *
+ * A line of three or more dashes is the section separator the channel note asks
+ * the model to use. WhatsApp renders no horizontal rule, so the line carries no
+ * meaning on its own; here it turns one long answer into several bubbles. A
+ * reply with no separator comes back as a single section.
+ */
+export function splitSections(text) {
+  const sections = [];
+  let current = [];
+  const flush = () => {
+    const joined = current.join('\n').trim();
+    if (joined.length > 0) sections.push(joined);
+    current = [];
+  };
+  for (const line of String(text ?? '').split('\n')) {
+    if (/^\s*-{3,}\s*$/.test(line)) {
+      flush();
+      continue;
+    }
+    current.push(line);
+  }
+  flush();
+  return sections;
+}
+
+/**
  * Mask a phone number for display, keeping the last four digits.
  * `5511999999999` becomes `*********9999`, the same length, so the shape stays
  * readable without printing somebody's number into a chat.

@@ -15,7 +15,7 @@ import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } fro
 import { renderTemplate } from './messages.js';
 import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
 import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
-import { chunkText, maskPhone, plainForChat } from './text.js';
+import { chunkText, maskPhone, plainForChat, splitSections } from './text.js';
 
 /** Split a command line into its verb and argument. */
 export function parseCommand(text) {
@@ -83,16 +83,23 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   }
 
   async function send(jid, text) {
-    const chunks = chunkText(plainForChat(text));
-    for (const chunk of chunks) {
-      try {
-        await driver.sendText(jid, chunk);
-      } catch (error) {
-        log(`send to ${jid} failed: ${error instanceof Error ? error.message : String(error)}`);
-        return false;
+    // A long answer is delivered as its sections, one WhatsApp message each: a
+    // wall of text reads as noise in a chat, and separate bubbles are how the
+    // conversation is read on the phone. `---` is the separator the channel note
+    // asks the model to use.
+    const sections = splitSections(plainForChat(text));
+    for (const [index, section] of sections.entries()) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 350));
+      for (const chunk of chunkText(section)) {
+        try {
+          await driver.sendText(jid, chunk);
+        } catch (error) {
+          log(`send to ${jid} failed: ${error instanceof Error ? error.message : String(error)}`);
+          return false;
+        }
       }
     }
-    return true;
+    return sections.length > 0;
   }
 
   async function handleCommand(record, sessionId, command, snapshot, canonicalUser) {

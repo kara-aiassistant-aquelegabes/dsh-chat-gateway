@@ -13,7 +13,7 @@ import {
   markAuthInvalid,
   setPaused,
 } from '../src/state.js';
-import { chunkText, maskPhone, plainForChat } from '../src/text.js';
+import { chunkText, maskPhone, plainForChat, splitSections } from '../src/text.js';
 
 const dir = () => {
   const path = mkdtempSync(join(tmpdir(), 'chat-gateway-test-'));
@@ -60,6 +60,13 @@ test('plainForChat converts Markdown into what WhatsApp renders', () => {
   assert.match(out, /- a · b/, 'a table row becomes a bullet');
   assert.doesNotMatch(out, /\|\s*---/, 'the divider row disappears');
   assert.match(out, /doc \(https:\/\/x\.y\)/, 'a link keeps its target as text');
+});
+
+test('splitSections turns the dash separator into separate messages', () => {
+  assert.deepEqual(splitSections('uma linha\n---\noutra linha'), ['uma linha', 'outra linha']);
+  assert.deepEqual(splitSections('sem separador, resposta curta'), ['sem separador, resposta curta']);
+  assert.deepEqual(splitSections('a\n\n---\n\nb\n---\n---\nc'), ['a', 'b', 'c'], 'empty sections are dropped');
+  assert.deepEqual(splitSections('texto\n--\nnao e separador'), ['texto\n--\nnao e separador'], 'two dashes stay literal');
 });
 
 test('maskPhone keeps the last four digits and the original length', () => {
