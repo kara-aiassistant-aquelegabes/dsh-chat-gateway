@@ -15,7 +15,7 @@ import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } fro
 import { renderTemplate } from './messages.js';
 import { sessionTitleText } from './titles.js';
 import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
-import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
+import { acquireTurn, countTurns, isPaused, sessionForChat, setPaused, setSessionForChat } from './state.js';
 import { chunkText, maskPhone, plainForChat, splitSections } from './text.js';
 
 /** Split a command line into its verb and argument. */
@@ -61,6 +61,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   function rotateSession(canonicalUser, currentId) {
     const next = `${currentId}-${Date.now().toString(36)}`;
     sessionVariants.set(canonicalUser, next);
+    try {
+      setSessionForChat(stateFile(), canonicalUser, next);
+    } catch (error) {
+      log(`session rotation for ${canonicalUser} could not be stored: ${error instanceof Error ? error.message : String(error)}`);
+    }
     lastInbound.delete(currentId);
     log(`session for ${canonicalUser} rotated to ${next}`);
     return next;
@@ -216,7 +221,10 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       ? groupFor(snapshot, chatIdentities)?.user ?? record.chatUser
       : routeForAny(snapshot, senderIdentities)?.user ?? record.senderUser;
     const baseSessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
-    const sessionId = sessionVariants.get(canonicalUser) ?? baseSessionId;
+    // A rotated id survives the process: `/new` writes it to the state file, so a
+    // restart resumes the session the operator is actually in instead of falling
+    // back to the base id, which may belong to an older working directory.
+    const sessionId = sessionVariants.get(canonicalUser) ?? sessionForChat(stateFile(), canonicalUser) ?? baseSessionId;
     lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
 
     const command = parseCommand(record.text);

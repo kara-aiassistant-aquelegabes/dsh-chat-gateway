@@ -12,6 +12,7 @@
  */
 
 import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { installModelSelection } from '@deepseek-ai/dsh-agent';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
@@ -197,15 +198,36 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     // Resume first: the session usually exists after a restart. The errors are
     // logged because the previous version swallowed them and then failed on
     // create with "session already exists", which took the whole process down.
-    const CONFLICT = /already owned|already exists/i;
+    const CONFLICT = /already owned|already exists|cannot be grouped/i;
     const MISSING = /not found|no stored|does not exist/i;
     /** Whether the handle below came from a create rather than a resume. */
     let createdNow = false;
 
+    /**
+     * A session carries the cwd it was created with. DSH validates the workspace
+     * membership and the agent scope against it, so a session created before the
+     * working directory changed cannot be reused: it refuses to join the tab and
+     * its turns end with no output. Such a session is treated like a stuck one and
+     * the chat continues on a fresh id.
+     */
+    function cwdMismatch(handle) {
+      const stored = handle?.agent?.session?.header?.cwd;
+      const wanted = cwd ?? process.cwd();
+      if (typeof stored !== 'string' || stored.length === 0) return null;
+      if (resolve(stored) === resolve(wanted)) return null;
+      return stored;
+    }
+
     /** One attempt to open an agent on an exact session id. */
     async function openAgent(id) {
       try {
-        return await ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
+        const resumed = await ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
+        const stored = cwdMismatch(resumed);
+        if (stored) {
+          await resumed.dispose().catch(() => {});
+          throw new Error(`session ${id} cannot be grouped under ${cwd}: it was created in ${stored}`);
+        }
+        return resumed;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (CONFLICT.test(message)) {

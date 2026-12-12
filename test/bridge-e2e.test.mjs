@@ -30,8 +30,11 @@ const OWN = '5511966666666';
  * agent records followups and composes through a fake setup context, so the
  * runtime and bridge are exercised exactly as they run.
  */
-function harness(overrides = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'chat-gateway-e2e-'));
+function harness(overrides = {}, options = {}) {
+  // `keepStateOf` reuses another harness's credential directory, so a test can
+  // rebuild the bridge the way a restart does and still see the stored state.
+  const inherited = options.keepStateOf?.authDir;
+  const root = inherited ? join(inherited, '..') : mkdtempSync(join(tmpdir(), 'chat-gateway-e2e-'));
   const authDir = join(root, 'whatsapp');
   const sent = [];
   const followups = [];
@@ -133,7 +136,10 @@ function harness(overrides = {}) {
   const bridge = createBridge({ getSnapshot: snapshot, runtime, driver, log: (line) => logs.push(line) });
   bridge.wire();
 
-  const cleanup = () => rmSync(root, { recursive: true, force: true });
+  const cleanup = () => {
+    if (inherited) return; // the caller owns a shared directory
+    rmSync(root, { recursive: true, force: true });
+  };
   return { bridge, driver, sent, followups, created, sections, mounts, registeredTools, restrictions, logs, listeners, authDir, cleanup };
 }
 
@@ -373,6 +379,15 @@ t('/new moves the chat to a different session id', async () => {
     const second = String(h.created.at(-1).sessionId);
     assert.notEqual(second, first, 'the second message must open a new session');
     assert.ok(second.startsWith(first), 'the new id keeps the chat identity');
+
+    // The rotated id is durable: a rebuilt bridge (a restart) resumes it.
+    const rebuilt = harness({}, { keepStateOf: h });
+    try {
+      await rebuilt.bridge.handleInbound(dm(AUTH, 'depois do restart'));
+      assert.equal(String(rebuilt.created.at(-1).sessionId), second, 'the restart resumes the rotated session');
+    } finally {
+      rebuilt.cleanup();
+    }
   } finally {
     h.cleanup();
   }

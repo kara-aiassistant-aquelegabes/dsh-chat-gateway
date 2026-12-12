@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.35 — 2026-12-12
+
+- A session created in an older working directory is no longer reused. Its stored
+  cwd no longer matches the configured root, so the host refused the workspace
+  membership and the turn started and ended with no output at all. The runtime now
+  treats that as a conflict and continues the chat on a fresh id, which lands in
+  the right tab and answers.
+- The rotated id is durable: `/new` writes it to `state.json`, so a restart resumes
+  the session the operator is actually in instead of the base id. Without that,
+  every restart fell back to the old id and hit exactly the failure above.
+- 108 tests, including a rebuilt bridge that resumes the rotated id from the
+  shared state file.
+
 ## 0.1.34 — 2026-12-12
 
 - A new session is named when it is created, instead of inheriting the first

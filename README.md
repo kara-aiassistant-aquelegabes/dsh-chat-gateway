@@ -201,6 +201,12 @@ unknown zone falls back to UTC). Without that, DSH would name it after the first
 message, so a chat starting with "oi" would list as "oi". A resumed session keeps
 its title, which is what lets an operator rename it by hand and keep the name.
 
+The id after `/new` is persisted in `state.json`, so a restart resumes the session
+the chat is actually in. A stored session created in a different working directory
+is not reused: its cwd no longer matches the configured root, the host refuses the
+workspace membership, and its turns would end with no output, so the chat moves to
+a fresh id instead.
+
 Each session is attached to the workspace tab named by `sessionGroup`, created
 when that path is not registered yet. The session runs in that directory, because
 the host validates a session against a workspace by comparing the stored cwd with

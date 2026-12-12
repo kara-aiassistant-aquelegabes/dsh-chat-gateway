@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const EMPTY = { paused: false, turns: {}, authInvalid: null, pairingStartedAt: null };
+const EMPTY = { paused: false, turns: {}, sessions: {}, authInvalid: null, pairingStartedAt: null };
 
 /** Read the state file, falling back to an empty state. */
 export function readState(file) {
@@ -91,4 +91,20 @@ export function isAuthInvalid(file) {
 /** Record when the QR pairing started, for diagnostics. */
 export function markPairingStarted(file) {
   return updateState(file, { pairingStartedAt: new Date().toISOString() });
+}
+
+/** Session id a chat is currently using, when `/new` rotated it. */
+export function sessionForChat(file, user) {
+  const sessions = readState(file).sessions ?? {};
+  const value = sessions[String(user)];
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** Remember the session id a chat moved to, so a restart resumes it. */
+export function setSessionForChat(file, user, sessionId) {
+  const state = readState(file);
+  const sessions = { ...(state.sessions ?? {}) };
+  if (sessionId) sessions[String(user)] = String(sessionId);
+  else delete sessions[String(user)];
+  return updateState(file, { sessions });
 }
