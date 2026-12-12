@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.30 — 2026-12-12
+
+- `/new` now opens a really new session. Disposing the agent was not enough: the
+  next message resumed the same stored session, so nothing appeared in the DSH
+  session list. The chat keeps a rotated id (`chat:whatsapp:<n>:<n>-<suffix>`),
+  which is what makes a second session visible.
+- The workspace attach creates its directory first and logs both outcomes, so the
+  tab the sessions land in can be checked from the log instead of guessed.
+- 103 tests, including the rotation after `/new`.
+
 ## 0.1.29 — 2026-12-12
 
 - A chat whose stored session is stuck now keeps working. The failure was

@@ -284,10 +284,18 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     const workspaces = get('workspaces');
     if (!workspaces?.resolveByPath || !workspaces?.create) return;
     try {
+      // The workspace path has to exist on disk: resolving and creating both
+      // canonicalize it, and a missing directory makes the attach fail silently.
+      try {
+        mkdirSync(target, { recursive: true });
+      } catch (error) {
+        log(`workspace directory ${target} could not be created: ${error instanceof Error ? error.message : String(error)}`);
+      }
       const existing = await workspaces.resolveByPath(target);
       const workspace = existing ?? (await workspaces.create(target));
       if (workspace?.attachSession) await workspace.attachSession(sessionId);
       if (!existing) log(`created the workspace tab ${target} for the chat sessions`);
+      else log(`session ${sessionId} attached to the workspace tab ${target}`);
     } catch (error) {
       log(`workspace attach for ${sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
     }

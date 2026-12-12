@@ -363,6 +363,21 @@ t('an unknown command renders its own template', async () => {
   }
 });
 
+t('/new moves the chat to a different session id', async () => {
+  const h = harness();
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'primeira'));
+    const first = String(h.created.at(-1).sessionId);
+    await h.bridge.handleInbound(dm(AUTH, '/new'));
+    await h.bridge.handleInbound(dm(AUTH, 'segunda'));
+    const second = String(h.created.at(-1).sessionId);
+    assert.notEqual(second, first, 'the second message must open a new session');
+    assert.ok(second.startsWith(first), 'the new id keeps the chat identity');
+  } finally {
+    h.cleanup();
+  }
+});
+
 t('/model lists the allowed models and switches this chat', async () => {
   const h = harness({ allowedModelsText: 'prov-1/model-a\nprov-1/model-b' });
   try {

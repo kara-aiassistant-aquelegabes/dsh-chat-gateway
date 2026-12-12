@@ -43,6 +43,27 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const pausedNotice = new Set();
   /** Per-chat model chosen with `/model`, keyed by the canonical chat user. */
   const modelOverrides = new Map();
+  /**
+   * Session id a chat is currently using, when `/new` rotated it away from the
+   * base id. Keyed by the canonical chat user.
+   */
+  const sessionVariants = new Map();
+
+  /**
+   * Give a chat a fresh session id.
+   *
+   * DSH resumes a stored session when the id matches, so ending a conversation
+   * means changing the id; otherwise the next message reopens the same one and
+   * nothing new appears in the session list. The suffix stays inside the last
+   * segment so the id keeps its four-part shape.
+   */
+  function rotateSession(canonicalUser, currentId) {
+    const next = `${currentId}-${Date.now().toString(36)}`;
+    sessionVariants.set(canonicalUser, next);
+    lastInbound.delete(currentId);
+    log(`session for ${canonicalUser} rotated to ${next}`);
+    return next;
+  }
 
   /** State file follows the credential directory, so it moves with it. */
   const stateFile = () => join(dirname(getSnapshot().authDir), 'state.json');
@@ -74,7 +95,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     return true;
   }
 
-  async function handleCommand(record, sessionId, command, snapshot) {
+  async function handleCommand(record, sessionId, command, snapshot, canonicalUser) {
     const chatJid = record.chatJid;
     const messages = snapshot.messages;
     const base = { session: sessionId, chat: record.chatUser ?? record.chatJid, command: command.verb };
@@ -131,7 +152,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       }
       case '/new': {
         const destroyed = await runtime.destroyAgent(sessionId);
-        await send(chatJid, renderTemplate(destroyed ? messages.sessionReset : messages.sessionNone, base));
+        // Disposing is not enough: the next message would resume the same stored
+        // session, so `/new` would only look like a new conversation. Rotating
+        // the id is what makes DSH show a new session in the list.
+        const next = rotateSession(canonicalUser, sessionId);
+        await send(chatJid, renderTemplate(destroyed ? messages.sessionReset : messages.sessionNone, { ...base, session: next }));
         return true;
       }
       case '/pause':
@@ -182,7 +207,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const canonicalUser = record.group
       ? groupFor(snapshot, chatIdentities)?.user ?? record.chatUser
       : routeForAny(snapshot, senderIdentities)?.user ?? record.senderUser;
-    const sessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
+    const baseSessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
+    const sessionId = sessionVariants.get(canonicalUser) ?? baseSessionId;
     lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
 
     const command = parseCommand(record.text);
@@ -190,7 +216,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       ? anyGroupSenderAllowed(groupFor(snapshot, chatIdentities), senderIdentities)
       : Boolean(routeForAny(snapshot, senderIdentities) || snapshot.defaultDmPreset);
     if (command && isAuthorizedSender) {
-      await handleCommand(record, sessionId, command, snapshot);
+      await handleCommand(record, sessionId, command, snapshot, canonicalUser);
       return;
     }
 
