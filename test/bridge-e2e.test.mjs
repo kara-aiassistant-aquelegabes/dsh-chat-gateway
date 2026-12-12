@@ -143,6 +143,10 @@ function harness(overrides = {}, options = {}) {
   return { bridge, driver, sent, followups, created, sections, mounts, registeredTools, restrictions, logs, listeners, authDir, cleanup };
 }
 
+/** Unique message id per call: the bridge filters duplicate deliveries by id. */
+let messageSeq = 0;
+const nextKey = () => `key-${++messageSeq}`;
+
 const dm = (senderUser, text = 'oi') => ({
   chatJid: `${senderUser}@s.whatsapp.net`,
   group: false,
@@ -153,7 +157,7 @@ const dm = (senderUser, text = 'oi') => ({
   mentioned: [],
   replyToUser: null,
   image: null,
-  key: { id: 'key-1', remoteJid: `${senderUser}@s.whatsapp.net`, fromMe: false },
+  key: { id: nextKey(), remoteJid: `${senderUser}@s.whatsapp.net`, fromMe: false },
 });
 
 const groupMessage = (senderUser, text, extra = {}) => ({
@@ -166,7 +170,7 @@ const groupMessage = (senderUser, text, extra = {}) => ({
   mentioned: [],
   replyToUser: null,
   image: null,
-  key: { id: 'key-2', remoteJid: `${GROUP}@g.us`, fromMe: false },
+  key: { id: nextKey(), remoteJid: `${GROUP}@g.us`, fromMe: false },
   ...extra,
 });
 
@@ -364,6 +368,19 @@ t('an unknown command renders its own template', async () => {
   try {
     await h.bridge.handleInbound(dm(AUTH, '/xpto agora'));
     assert.equal(h.sent[0].text, 'não conheço /xpto, use /help');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a duplicated delivery is answered once', async () => {
+  const h = harness();
+  try {
+    const message = dm(AUTH, 'oi');
+    await h.bridge.handleInbound(message);
+    await h.bridge.handleInbound({ ...message });
+    assert.equal(h.followups.length, 1, 'the second delivery must not start a turn');
+    assert.ok(h.logs.some((line) => /duplicate delivery/.test(line)));
   } finally {
     h.cleanup();
   }

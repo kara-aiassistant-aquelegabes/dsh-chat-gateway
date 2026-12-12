@@ -208,7 +208,12 @@ The id after `/new` is persisted in `state.json`, so a restart resumes the sessi
 the chat is actually in. A stored session created in a different working directory
 is not reused: its cwd no longer matches the configured root, the host refuses the
 workspace membership, and its turns would end with no output, so the chat moves to
-a fresh id instead.
+a fresh id instead. When that happens, the tab and the title follow the id the
+agent landed on, not the one requested.
+
+WhatsApp can deliver the same message more than once (a retry, a reconnect, a
+linked device). The bridge filters by message id for five minutes, because two
+deliveries used to start two agents for one chat.
 
 Each session is attached to the workspace tab named by `sessionGroup`, created
 when that path is not registered yet. The session runs in that directory, because

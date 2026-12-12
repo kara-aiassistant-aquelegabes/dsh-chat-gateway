@@ -146,7 +146,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return creation;
   }
 
-  async function createAgentEntry(sessionId, { preset, label, kind, hooks, selection: wanted, title }) {
+  async function createAgentEntry(sessionId, { preset, label, kind, hooks, selection: wanted, title, titleFor }) {
     const selection = wanted?.provider && wanted?.model ? { provider: wanted.provider, model: wanted.model } : hostDefault();
     const agentOptions = selection ? { provider: selection.provider, model: selection.model } : undefined;
     selectionRef.current = selection ?? undefined;
@@ -254,6 +254,10 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     }
 
     let handle;
+    // The id the agent actually ended up on, which differs from the requested one
+    // when the stored session is stuck. The workspace tab, the title and the event
+    // routing all have to follow this, not the id we asked for.
+    let effectiveId = sessionId;
     try {
       handle = await openAgent(sessionId);
     } catch (error) {
@@ -266,6 +270,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
         const fallbackId = `${sessionId}#${attempt}`;
         try {
           handle = await openAgent(fallbackId);
+          effectiveId = fallbackId;
           log(`session ${sessionId} is stuck (${message}); continuing on ${fallbackId}`);
         } catch (next) {
           const reason = next instanceof Error ? next.message : String(next);
@@ -289,13 +294,16 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
 
     // Name the session before the first message settles a title from its text.
     // A session that already has a title keeps it, so a rename done by hand in the
-    // session list survives a resume.
-    ensureSessionTitle(handle.agent, title, createdNow);
+    // session list survives a resume. The title carries the id the agent landed
+    // on, not the one we asked for.
+    ensureSessionTitle(handle.agent, typeof titleFor === 'function' ? titleFor(effectiveId) : title, createdNow);
 
     // Put the session in its workspace tab. DSH groups the session list by
     // Workspace, and a session created in-process belongs to none, so it would
-    // sit in "ungrouped" until somebody dragged it by hand.
-    await attachWorkspace(sessionId);
+    // sit in "ungrouped" until somebody dragged it by hand. The tab has to be the
+    // one the agent landed on: attaching the requested id grouped the old session
+    // and left the new one ungrouped.
+    await attachWorkspace(effectiveId);
 
     const entry = {
       sessionId,

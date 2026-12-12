@@ -28,6 +28,11 @@ export function parseCommand(text) {
   return { verb, argument };
 }
 
+/** How long a message id stays in the duplicate filter. */
+const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
+/** Cap of the duplicate filter, so a long-running process cannot grow it forever. */
+const DELIVERY_CACHE = 500;
+
 /**
  * Create the bridge.
  *
@@ -42,6 +47,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const history = new Map();
   const leftGroups = new Set();
   const pausedNotice = new Set();
+  /** Message ids already handled, with the time they were seen. */
+  const delivered = new Map();
   /** Per-chat model chosen with `/model`, keyed by the canonical chat user. */
   const modelOverrides = new Map();
   /**
@@ -212,6 +219,24 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const snapshot = getSnapshot();
     if (!snapshot.enabled) return;
 
+    // WhatsApp delivers the same message more than once in practice (a retry, a
+    // reconnect, a linked-device duplicate). Two deliveries used to start two
+    // agents for one turn: one answered and the other fought over the session and
+    // ended up lost. The message id is the only stable identity, so it is the key.
+    const messageId = record.key?.id ? String(record.key.id) : '';
+    if (messageId) {
+      const seen = delivered.get(messageId);
+      if (seen !== undefined && Date.now() - seen < DUPLICATE_WINDOW_MS) {
+        log(`duplicate delivery ${messageId} ignored`);
+        return;
+      }
+      delivered.set(messageId, Date.now());
+      if (delivered.size > DELIVERY_CACHE) {
+        const cutoff = Date.now() - DUPLICATE_WINDOW_MS;
+        for (const [key, at] of delivered) if (at < cutoff) delivered.delete(key);
+      }
+    }
+
     const kind = record.group ? 'group' : 'dm';
     const senderIdentities = record.senderIdentities ?? [record.senderUser];
     const chatIdentities = record.chatIdentities ?? [record.chatUser];
@@ -305,9 +330,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       hostDefault: runtime.hostDefault?.() ?? null,
     });
     // The session is named from the date, the chat and its id, so the session
-    // list shows which conversation each one is instead of the first message.
+    // list shows which conversation each one is instead of the first message. The
+    // id comes from the runtime, because a stuck session lands on a different one.
     const title = sessionTitleText({ jid: record.chatJid, sessionId, timeZone: snapshot.sessionTitleZone });
-    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection, title }).catch(async (error) => {
+    const titleFor = (id) => sessionTitleText({ jid: record.chatJid, sessionId: id, timeZone: snapshot.sessionTitleZone });
+    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection, title, titleFor }).catch(async (error) => {
       // A failure here used to reject out of the driver callback and take the
       // whole Web process down with "fatal load failure". It is one chat's
       // problem: log it, tell the chat, keep the channel alive.

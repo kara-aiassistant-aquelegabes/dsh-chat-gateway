@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.37 — 2026-12-12
+
+- The workspace attach and the session title now use the id the agent actually
+  landed on. When a stuck session moved the chat to `#2`, the plugin attached and
+  named the *requested* id: the old session joined the tab, the new one stayed
+  ungrouped, and the title carried the wrong id.
+- A duplicated delivery no longer starts two turns. WhatsApp repeats messages in
+  practice (retry, reconnect, linked device), and two deliveries raced two agents
+  for one chat: one answered on `@lid`, the other on `@s.whatsapp.net` where the
+  message is dropped, which is what the log showed. The bridge now filters by
+  message id for five minutes.
+- 109 tests, including the duplicate case and unique message ids in the harness.
+
 ## 0.1.36 — 2026-12-12
 
 - The title reaches the stored log as soon as the session is named: a durability
