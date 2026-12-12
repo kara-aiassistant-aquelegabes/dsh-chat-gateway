@@ -3,15 +3,17 @@
 ## 0.1.34 — 2026-12-12
 
 - A new session is named when it is created, instead of inheriting the first
-  message as its title. The title is `{date}_{chat jid}_{session id}`, with the
-  date in `America/Sao_Paulo`, through the host's `sessionTitle` service. Only a
-  freshly created session is renamed, so a title set by hand in the session list
-  survives a resume.
+  message as its title. The title is `{date}_{chat jid}_{session id}`, through the
+  host's `sessionTitle` service. Only a freshly created session is renamed, so a
+  title set by hand in the session list survives a resume.
+- The date's timezone is the new `sessionTitleZone` field. Empty uses the timezone
+  the process runs in, and an unknown zone falls back to UTC instead of throwing.
 - `resume ... not found` stopped reading as a failure: a rotated id has no stored
   session yet, and that is the normal path, so it now logs `does not exist yet;
   creating it` and only real errors keep the failure wording.
-- New `src/titles.js` with the date and title helpers, and three tests including
-  the Sao Paulo midnight boundary.
+- New `src/titles.js` with the date and title helpers, and four tests covering the
+  configured zone, the process default, the unknown-zone fallback and the
+  midnight boundary.
 
 ## 0.1.33 — 2026-12-12
 

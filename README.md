@@ -55,6 +55,7 @@ restart is needed.
 | `pairingPhone` | Own number of the linked account, used for the pairing code. |
 | `workspace` | Working directory the chat sessions run in. |
 | `sessionGroup` | Absolute path of the workspace tab the sessions land in. Empty uses `workspace`. The sessions run in that directory too: the host validates a session against a workspace by comparing the stored cwd with the workspace path, so running in one directory and grouping under another is refused. |
+| `sessionTitleZone` | IANA timezone of the date in the session title. Empty uses the timezone the process runs in. |
 | `routesText` | Authorized people, one `jid=preset[\|label]` per line. |
 | `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses the sender. |
 | `strangers` | `refuse` (answer with the refusal line) or `ignore` (say nothing). |
@@ -195,7 +196,8 @@ the agent and rotates the id, which is what makes a second session appear in the
 DSH session list.
 
 A session is named when it is created, as `{date}_{chat jid}_{session id}`, with the
-date in `America/Sao_Paulo`. Without that, DSH would name it after the first
+date in the zone set by `sessionTitleZone` (empty uses the process timezone, an
+unknown zone falls back to UTC). Without that, DSH would name it after the first
 message, so a chat starting with "oi" would list as "oi". A resumed session keeps
 its title, which is what lets an operator rename it by hand and keep the name.
 

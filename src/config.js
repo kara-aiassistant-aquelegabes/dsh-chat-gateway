@@ -229,6 +229,11 @@ export const Config = z.object({
     .default('')
     .description('Workspace tab the chat sessions land in, as an absolute path. Empty uses the workspace field.')
     .volatile(),
+  sessionTitleZone: z
+    .string()
+    .default('')
+    .description('IANA timezone of the date in the session title. Empty uses the timezone the process runs in.')
+    .volatile(),
   defaultModel: z
     .string()
     .default('')
@@ -539,6 +544,7 @@ export function resolveConfig(raw = {}) {
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
     workspace: String(field('workspace', '')).trim(),
     sessionGroup: String(field('sessionGroup', '')).trim(),
+    sessionTitleZone: String(field('sessionTitleZone', '')).trim(),
     pairingReset: Boolean(field('pairingReset', false)),
     pairingPhone: String(field('pairingPhone', '')).replace(/[^0-9]/g, ''),
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
