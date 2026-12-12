@@ -144,4 +144,28 @@ test('the page is split into tabs and opens on the channel one', () => {
   assert.match(text, /pairingPhone/);
   assert.doesNotMatch(text, /routesText/);
   assert.doesNotMatch(text, /messagePing/);
+
+  // Exactly one tab carries the selected marker. A border-based indicator used
+  // to leak the marker onto every tab, so the rule is asserted, not assumed.
+  const tabs = [];
+  const walk = (node) => {
+    if (node === null || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.props?.role === 'tab') tabs.push(node.props);
+    if (node.children) walk(node.children);
+    if (node.props?.children) walk(node.props.children);
+  };
+  walk(rendered);
+  assert.equal(tabs.length, 5, 'five tab buttons');
+  assert.equal(tabs.filter((props) => props['aria-selected'] === true).length, 1);
+  const selected = tabs.find((props) => props['aria-selected'] === true);
+  const unselected = tabs.filter((props) => props['aria-selected'] !== true);
+  assert.equal(selected.style.fontWeight, 600, 'the selected tab is emphasised');
+  for (const props of unselected) {
+    assert.equal(props.style.fontWeight, undefined, 'other tabs must not be emphasised');
+    assert.equal(props.style.borderBottomColor, undefined, 'no per-tab underline colour');
+  }
 });

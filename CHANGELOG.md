@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.15 — 2026-12-12
+
+- Fixed the tab indicator: the active tab used a bottom border colour, and the
+  border of every tab rendered as a visible underline, so all five looked
+  selected. The marker is now a filled pill plus a heavier label, and no tab
+  sets a border colour at all.
+- The panels sit in their own `role="tabpanel"` container, and a test asserts
+  that exactly one tab carries the selected marker and that the others set
+  neither weight nor border colour.
+
 ## 0.1.14 — 2026-12-12
 
 - The configuration page is split into tabs: Channel (enable, pairing, paths),

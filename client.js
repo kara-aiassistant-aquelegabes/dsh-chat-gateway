@@ -205,21 +205,31 @@ window.__ModuleLoader__.load({
       button: { font: 'inherit', padding: '6px 12px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit', cursor: 'pointer' },
       status: { fontSize: '12px', opacity: 0.75 },
       note: { fontSize: '13px', opacity: 0.7 },
-      tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', borderBottom: '0.5px solid var(--dsw-alias-border-l2)', paddingBottom: '2px' },
+      // The active tab is a filled pill, not an underline: a border-based
+      // indicator inherits whatever border the host page sets on buttons, which
+      // made every tab look selected at once.
+      tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', paddingBottom: '2px' },
+      panel: { display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '6px' },
       tab: {
         font: 'inherit',
         fontSize: '13px',
-        padding: '7px 10px',
-        border: 0,
-        borderBottom: '2px solid transparent',
+        padding: '6px 11px',
+        border: '0.5px solid transparent',
+        borderRadius: '6px',
         background: 'transparent',
         color: 'var(--dsw-alias-label-tertiary)',
+        textDecoration: 'none',
         cursor: 'pointer',
         display: 'flex',
         alignItems: 'center',
         gap: '6px',
       },
-      tabActive: { color: 'var(--dsw-alias-label-primary)', borderBottomColor: 'var(--dsw-alias-label-primary)' },
+      tabActive: {
+        color: 'var(--dsw-alias-label-primary)',
+        borderColor: 'var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-l2, rgba(127, 127, 127, 0.14))',
+        fontWeight: 600,
+      },
       tabDot: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-business-primary, currentColor)', display: 'inline-block' },
     };
 
@@ -390,7 +400,7 @@ window.__ModuleLoader__.load({
             ),
           ),
         ),
-        ...visibleFields.map(control),
+        h('div', { style: styles.panel, role: 'tabpanel' }, ...visibleFields.map(control)),
         h(
           'div',
           { style: styles.footer },
