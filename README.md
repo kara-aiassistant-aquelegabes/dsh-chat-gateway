@@ -2,11 +2,12 @@
 
 An in-process WhatsApp channel for [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek-Harness).
 One Baileys socket runs inside the `dsh web` process, each authorized number
-gets its own DSH preset, and one group at a time can be opened to a mention or
-reaction policy. Everything is configured on the Plugins page.
+runs its own DSH preset, several groups can be opened with their own preset and
+policy, and everything is configured on the Plugins page.
 
-Sessions show up in the DSH Web session list like any other session, so the
-whole exchange is auditable with the normal session log.
+Sessions appear in the DSH Web session list like any other session, inside the
+workspace tab you choose, so the whole exchange is auditable with the normal
+session log.
 
 Built on the MIT work of [dsh-overdrive](https://github.com/temotee2103/dsh-overdrive);
 see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
@@ -23,43 +24,112 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.1.0
+pnpm add github:<owner>/dsh-chat-gateway#v0.1.31
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
 `package.json`, then run `pnpm install` and restart `dsh web`. The bundle ships
-`cordis.patch.yml`, which inserts the plugin row with the channel disabled.
+`cordis.patch.yml`, which inserts the plugin row with the channel disabled, and
+the client half that renders the configuration page.
 
-## Configure
+## Configuration page
 
-Open **Settings → Plugins → kara-chat-gateway**. The form is generated from the
-plugin's schema; every field applies live.
+**Settings → Plugins → kara-chat-gateway** opens a page of this plugin, split into
+five tabs. Every field is volatile, so a save applies within two seconds and no
+restart is needed.
+
+| Tab | What it holds |
+|---|---|
+| Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
+| Direct chats | `routesText`, `defaultDmPreset`, `strangers` |
+| Groups | `groupsText`, `groupSendersText`, `foreignGroups`, group context and images |
+| Messages | the fourteen canned replies, and the list of variables they accept |
+| Group limits | hourly cap, silence window, react filter |
 
 | Field | Meaning |
 |---|---|
 | `enabled` | Open the channel. Off loads the plugin disabled. |
+| `locale` | Language of the canned replies: `en` (default), `pt-BR` or `es`. The page labels follow the DSH interface language instead. |
 | `authDir` | Where the WhatsApp device credential lives. Keep it on a persisted volume. |
-| `workspace` | Working directory the chat sessions run in. Empty uses the process directory. |
-| `pairingReset` | Turn on to discard the credential and start a new QR. Turn off afterwards. |
-| `routes` | List of `{ jid, preset, label }`: authorized people and the preset each one runs. |
-| `routesText` | Text mirror of `routes`, one `jid=preset[|label]` per line, used when the list is empty. |
-| `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses unknown senders. |
+| `pairingReset` | Turn on to discard the credential and pair again. Turn off afterwards. |
+| `pairingPhone` | Own number of the linked account, used for the pairing code. |
+| `workspace` | Working directory the chat sessions run in. |
+| `sessionGroup` | Absolute path of the workspace tab the sessions land in. Empty uses `workspace`. |
+| `routesText` | Authorized people, one `jid=preset[\|label]` per line. |
+| `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses the sender. |
+| `strangers` | `refuse` (answer with the refusal line) or `ignore` (say nothing). |
 | `groupsText` | Authorized groups, one `groupJid=preset\|mode[\|sender,sender]` per line. |
-| `groupSenders` / `groupSendersText` | Default senders for a group line with no sender list. Empty uses every route. |
+| `groupSendersText` | Default senders for a group line with no sender list. Empty uses every route. |
 | `foreignGroups` | `leave` or `ignore` for any other group. |
-| `groupJid`, `groupPreset`, `groupMode` | Legacy single group, used only when `groupsText` is empty. |
 | `groupContextMessages` | Recent group messages injected as context. |
-| `mediaInGroups` | Process images received in the group. |
-| `maxTurnsPerHour` | Turns per chat per hour. |
-| `quietFrom`, `quietTo`, `quietExceptMentions` | Silence window. |
-| `reactFilterKeywords` | Words that let a message pass the react filter. |
-| `strangers` | `refuse` (reply with the refusal line) or `ignore`. |
+| `mediaInGroups` | Process images received in a group. |
+| `maxTurnsPerHour` | Turns per group per hour. |
+| `quietFrom`, `quietTo`, `quietExceptMentions` | Silence window, groups only. |
+| `reactFilterKeywords` | Words that let a group message pass the react filter. |
 | `defaultModel` | Model a chat runs, as `provider/model`. Empty uses the DSH default. |
 | `allowedModelsText` | Models the gateway may use, one `provider/model` per line. Empty allows every model. |
+| `message*` | The fourteen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
-punctuation, or a full JID (`5511999999999@s.whatsapp.net`). A group JID looks
-like `120363000000000000@g.us`.
+punctuation, a full JID (`5511999999999@s.whatsapp.net`) or the 15-digit linked
+identity WhatsApp sometimes uses. A group JID looks like
+`120363000000000000@g.us`. A message is matched against every identity it carries,
+so a route keeps working whichever form arrives.
+
+## Canned replies and variables
+
+Every reply the plugin sends on its own is a field on the page, and any of them may
+use `%name%` variables. An unknown placeholder is left as written, so a typo shows
+up in the chat instead of disappearing.
+
+### Language
+
+`locale` sets the language of the default replies, and the defaults are written in
+the markup WhatsApp renders (`*bold*` labels, `- ` bullets). A reply you never
+edited follows the language: switch it and the text changes, with nothing else to
+do. A reply you edited keeps your text in every language, and an empty field
+always resolves to the default. The page shows the text that will actually be
+sent, so the switch is visible before saving.
+
+### The fourteen replies
+
+| Field | Sent when | Variables |
+|---|---|---|
+| `messageHelp` | `/help` | `%session%`, `%chat%` |
+| `messagePing` | `/ping` | `%connected_status%`, `%owned_number%`, `%preset%`, `%chat%` |
+| `messageRefusal` | an unauthorized number writes, with `strangers: refuse` | `%chat%` |
+| `messagePaused` | anything arrives while paused | `%session%`, `%chat%` |
+| `messageResumed` | `/resume` | `%session%`, `%chat%` |
+| `messageSessionReset` | `/new` | `%session%` |
+| `messageSessionNone` | `/new` when no agent was alive | `%session%` |
+| `messageUnknownCommand` | an unknown command | `%command%` |
+| `messageSendUsage` | `/send` without a path | `%session%` |
+| `messageSendFailed` | a file could not be sent | `%error%`, `%path%` |
+| `messageModelList` | `/model` with no argument | `%active%`, `%models%` |
+| `messageModelChanged` | `/model` switched the chat | `%model%` |
+| `messageModelError` | `/model` refused the request | `%reason%` |
+| `messageTurnFailed` | a turn could not start | `%reason%` |
+
+`%owned_number%` is always masked to the last four digits, whatever the template
+says, so a reply cannot leak the channel's own number.
+
+## Delivery and chat style
+
+A chat is not a document. The channel prompt tells the model to write the way
+people write in a chat: one idea per message, two or three lines, answer first and
+reason after, no headings, no tables, no preamble, no closing question.
+
+When an answer genuinely needs length, the model separates its sections with a
+line of three or more dashes (`---`), and the plugin sends each section as its own
+WhatsApp message, 350 ms apart. A section still larger than the transport limit is
+chunked again. A reply without a separator goes out as a single message.
+
+Outbound text is shaped for what WhatsApp actually renders: `_italic_`, `*bold*`,
+`~strikethrough~`, `` `inline` ``, triple-backtick monospace, `- ` bullets, `1. `
+numbers and `> ` quotes. Markdown that WhatsApp ignores is converted instead of
+dropped: a heading becomes a bold line, a table row becomes a bullet with `·`
+separators, `**x**` becomes `*x*`, `~~x~~` becomes `~x~`, and a link keeps its
+target as `text (url)`.
 
 ## Models
 
@@ -69,57 +139,15 @@ list is a filter, not a preference: when it is not empty, anything outside it is
 refused and the first allowed model runs instead, so a chat can never use a model
 nobody ticked.
 
-The Channel tab renders the catalog the host serves, as checkboxes. The page
-reads it from this bundle's own `GET /kara-chat-gateway/models`, because the
-browser cannot reach the `llm` service; if that route is unavailable the page
-falls back to typing the ids.
+The Channel tab renders the catalog the host serves, as checkboxes. The page reads
+it from this bundle's own `GET /kara-chat-gateway/models`, because the browser
+cannot reach the `llm` service; if that route is unavailable the page falls back to
+typing the ids.
 
 `/model` in a chat lists the allowed models, with the active one in the header.
 `/model 2` picks by the printed index, `/model provider/model` by id, and
 `/model default` clears the choice. The agent is rebuilt on the next message,
 because a DSH agent is bound to its model when it is created.
-
-## Canned replies and variables
-
-Every reply the plugin sends on its own is a field on the page, and any of them
-may use `%name%` variables. An unknown placeholder is left as written, so a typo
-shows up in the chat instead of disappearing.
-
-### Language
-
-`locale` (`en`, `pt-BR` or `es`, English by default) sets the language of the
-default replies, and the defaults are written in the markup WhatsApp renders
-(`*bold*` labels, `- ` bullets). A reply you never edited follows the language:
-switch it and the text changes, with nothing else to do. A reply you edited keeps
-your text in every language, and an empty field always resolves to the default.
-
-The page shows the text that will actually be sent, so the language switch is
-visible before saving. The page's own labels follow the DSH interface language,
-not this field, so a Portuguese interface can drive an English channel.
-
-| Field | Sent when | Variables |
-|---|---|---|
-| `messageHelp` | `/help` | `%session%`, `%chat%` |
-| `messagePing` | `/ping` | `%connected_status%`, `%owned_number%`, `%preset%`, `%chat%` |
-| `messageRefusal` | an unauthorized number writes, with `strangers: refuse` | `%chat%` |
-| `messagePaused` | anything arrives while paused | `%session%`, `%chat%` |
-| `messageResumed` | `/resume` | `%session%`, `%chat%` |
-| `messageSessionReset` | `/new` with a live session | `%session%` |
-| `messageSessionNone` | `/new` with no session | `%session%` |
-| `messageUnknownCommand` | an unknown command | `%command%` |
-| `messageSendUsage` | `/send` without a path | `%session%` |
-| `messageSendFailed` | a file could not be sent | `%error%`, `%path%` |
-
-`%owned_number%` is always masked to the last four digits, whatever the template
-says, so a reply cannot leak the channel's own number.
-
-The default `/ping` body is:
-
-```
-Conectado: %connected_status%
-Número: %owned_number%
-Preset: %preset%
-```
 
 ## Groups
 
@@ -132,56 +160,75 @@ preset, mode and sender list:
 ```
 
 The grammar is `groupJid=preset|mode[|sender,sender]`. The mode defaults to
-`mention`, and an empty sender list falls back to `groupSenders`, then to the
+`mention`, and an empty sender list falls back to `groupSendersText`, then to the
 routes. Lines starting with `#` are ignored, and a malformed line is reported in
 the plugin log instead of silently disappearing.
 
-The older single-group fields (`groupJid`, `groupPreset`, `groupMode`) still
-work when `groupsText` is empty, so an existing configuration keeps behaving; a
-legacy group with no preset is inactive.
+The older single-group fields (`groupJid`, `groupPreset`, `groupMode`) still work
+when `groupsText` is empty, so an existing configuration keeps behaving; a legacy
+group with no preset is inactive.
 
 Modes:
 
 - `mention` answers only when the bot is mentioned, replied to, or addressed as
   `@<its number>`. Anything else costs nothing.
 - `react` runs a cheap pre-filter (question mark, mention, or one of
-  `reactFilterKeywords`); when it matches, the turn runs with instructions to
-  react with `whatsapp_react` instead of writing, unless a reply is clearly
-  needed.
+  `reactFilterKeywords`); when it matches, the turn runs with instructions to react
+  with `whatsapp_react` instead of writing, unless a reply is clearly needed.
 - `always` answers every authorized sender.
 - `off` is silence.
 
-A third party mentioning the bot in an authorized group is still ignored: only
-the senders of that group can trigger a turn.
+A third party mentioning the bot in an authorized group is still ignored: only the
+senders of that group can trigger a turn.
 
 ## Sessions
 
 | Conversation | Session id |
 |---|---|
-| Direct chat | `chat:whatsapp:<number>:<number>` |
+| Direct chat | `chat:whatsapp:<identity>:<identity>` |
 | Group | `chat:whatsapp:<group-id>:group` |
+| After `/new` | the same id with a suffix, `chat:whatsapp:<identity>:<identity>-<stamp>` |
 
-The preset is mounted when the session is created. Changing a route's preset
-takes effect on the next `/new`, not on the running session.
+The preset is mounted when the session is created; changing a route's preset takes
+effect on the next `/new`. `/new` also ends the conversation for real: it disposes
+the agent and rotates the id, which is what makes a second session appear in the
+DSH session list.
+
+Each session is attached to the workspace tab named by `sessionGroup`, created
+when that path is not registered yet. A failure to attach is logged and never
+blocks the turn.
+
+A stored session whose write handle is stuck (usually left by a crash mid-turn)
+cannot be reopened, so the chat continues on `...#2`, `...#3` after the error is
+logged, instead of refusing every message.
 
 ## Pairing
 
-1. Enable the channel and turn `pairingReset` on.
-2. The QR appears in the process log (`dsh web` output) and in
-   `<authDir>/qr.txt`.
-3. Scan it from the WhatsApp app on the phone that holds the account.
-4. The credential is stored in `authDir`; a restart reconnects with no QR.
+1. Set `pairingPhone` to the account's own number and turn `pairingReset` on.
+2. The plugin asks WhatsApp for an eight-digit code and prints it in the
+   `dsh web` output and in `<authDir>/pair-code.txt`.
+3. In the phone, open **Linked devices → Link with phone number** and type it.
+4. The credential is stored in `authDir`; a restart reconnects with no pairing.
 
-If WhatsApp reports the device as logged out, the plugin stops retrying and
-writes the marker to `state.json`. Turn `pairingReset` on to pair again, and
-remove the old device in the phone's linked-devices screen.
+A QR is still available when `pairingPhone` is empty: it rotates every few
+seconds, so pairing by code is the reliable path when the only window to the
+operator is a chat. If WhatsApp reports the device as logged out, the plugin stops
+retrying and writes the marker to `state.json`; turn `pairingReset` on to pair
+again, and remove the old device in the phone's linked-devices screen.
 
 ## Commands
 
-`/help`, `/new`, `/ping`, `/pause`, `/resume`, `/send <path>`, `/model`.
+| Command | Effect |
+|---|---|
+| `/help` | the command list |
+| `/new` | end the session and start a new one |
+| `/ping` | connection state, masked channel number and the chat's preset |
+| `/pause` | the panic button: every turn stops until `/resume` |
+| `/resume` | reopen the channel |
+| `/send <path>` | send a local file to this chat |
+| `/model [n\|id\|default]` | list or switch the model of this chat |
 
-`/pause` is the panic button: it stops every turn until `/resume`, and the
-state survives a restart.
+Only authorized senders can run commands. `/pause` survives a restart.
 
 ## Security
 
@@ -190,14 +237,13 @@ This plugin gives a WhatsApp chat the same tools the DSH session has. With a
 number can run shell commands as the DSH user. Keep the route list short, keep
 `strangers` closed, and use `/pause` when the channel should be inert.
 
-A group session is stricter by construction: its agent scope denies `bash`,
-`pwsh`, `write`, `edit`, `str_replace_editor`, `subagent`, `subagent_fork` and
-`workflow`, leaving reading, search, web and the scheduler. Pair it with a
-preset that has no shell in the first place, like the `chat-group` preset in
-this repository's documentation.
+A group session is stricter by construction: its agent scope denies `bash`, `pwsh`,
+`write`, `edit`, `str_replace_editor`, `subagent`, `subagent_fork` and `workflow`,
+leaving reading, search, web and the scheduler. Pair it with a preset that has no
+shell in the first place.
 
-The socket sees every group the linked account belongs to, including ones
-outside the allowlist; the plugin writes no message body to disk and, with
+The socket sees every group the linked account belongs to, including ones outside
+the allowlist; the plugin writes no message body to disk and, with
 `foreignGroups: leave`, leaves those groups.
 
 The pairing credential in `authDir` is a full device credential. Treat that
@@ -210,11 +256,14 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The test suite covers routing, group policy, session ids, chunking, state and
-the channel lifecycle with no socket and no DSH process. Eleven integration
-cases drive the real bridge and runtime through fake agents; they import the
-`@deepseek-ai/*` packages the host supplies, so on a runner without them those
-cases are skipped with a stated reason instead of failing.
+The suite covers routing, group policy, session ids, model resolution, text
+shaping, state and the channel lifecycle with no socket and no DSH process. The
+integration cases drive the real bridge and runtime through fake agents; they
+import the `@deepseek-ai/*` packages the host supplies, so on a runner without them
+those cases are skipped with a stated reason instead of failing.
+
+`README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
+without a line here is an unfinished change.
 
 ## License
 
