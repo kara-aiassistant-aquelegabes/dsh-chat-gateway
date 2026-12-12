@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.32 — 2026-12-12
+
+- Fixed the workspace tab being ignored. The host registers the service as
+  `workspaceRegistry`, and the plugin asked for `workspaces`: the lookup returned
+  undefined, the attach returned before doing anything, and nothing reached the
+  log either. The registry is now read by its real name, with the old one as a
+  fallback, and a missing registry or an empty path is logged instead of vanishing.
+- The attach retries briefly while the new session is not yet listed by the
+  persistence snapshot, which is what "holds no such session" means right after
+  creation.
+
 ## 0.1.31 — 2026-12-12
 
 - Long answers arrive as separate messages. A line of three or more dashes is a

@@ -280,9 +280,18 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
    */
   async function attachWorkspace(sessionId) {
     const target = String(workspacePath ?? '').trim();
-    if (!target) return;
-    const workspaces = get('workspaces');
-    if (!workspaces?.resolveByPath || !workspaces?.create) return;
+    if (!target) {
+      log('no workspace path configured; the chat sessions stay ungrouped');
+      return;
+    }
+    // The host registers this service as `workspaceRegistry`; `workspaces` is kept
+    // as a fallback for a host that renames it. Asking the wrong name returned
+    // undefined and the attach vanished without a line in the log.
+    const workspaces = get('workspaceRegistry') ?? get('workspaces');
+    if (!workspaces?.resolveByPath || !workspaces?.create) {
+      log('the workspace registry is unavailable; the chat sessions stay ungrouped');
+      return;
+    }
     try {
       // The workspace path has to exist on disk: resolving and creating both
       // canonicalize it, and a missing directory makes the attach fail silently.
@@ -293,9 +302,24 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       }
       const existing = await workspaces.resolveByPath(target);
       const workspace = existing ?? (await workspaces.create(target));
-      if (workspace?.attachSession) await workspace.attachSession(sessionId);
+      // The attach reads the stored session header to validate the cwd, and a
+      // session created a moment ago may not be listed yet. Retry briefly.
+      let attached = false;
+      let lastError;
+      for (let attempt = 0; attempt < 4 && !attached; attempt += 1) {
+        try {
+          await workspace.attachSession(sessionId);
+          attached = true;
+        } catch (error) {
+          lastError = error;
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/holds no such session|no cwd|not found/i.test(message)) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+      if (!attached) throw lastError;
       if (!existing) log(`created the workspace tab ${target} for the chat sessions`);
-      else log(`session ${sessionId} attached to the workspace tab ${target}`);
+      log(`session ${sessionId} attached to the workspace tab ${target}`);
     } catch (error) {
       log(`workspace attach for ${sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
     }
