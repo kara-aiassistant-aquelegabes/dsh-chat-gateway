@@ -1,0 +1,37 @@
+/**
+ * Pure prompt and media helpers.
+ *
+ * Kept free of DSH imports so they can be tested, and imported by the runtime,
+ * in an environment where the DSH packages are not installed (CI, for one).
+ */
+
+const IMAGE_MEDIA_TYPES = new Map([
+  ['image/png', 'image/png'],
+  ['image/jpeg', 'image/jpeg'],
+  ['image/jpg', 'image/jpeg'],
+  ['image/webp', 'image/webp'],
+  ['image/gif', 'image/gif'],
+]);
+
+/** Resolve a supported image media type from a MIME string. */
+export function imageMediaType(mime) {
+  const normalized = String(mime ?? '').split(';')[0].trim().toLowerCase();
+  return IMAGE_MEDIA_TYPES.get(normalized) ?? null;
+}
+
+/** Prompt note that tells the model which channel it is answering on. */
+export function channelNote({ kind, label }) {
+  const who = label ? ` ${label}` : '';
+  const lines = [
+    'You are answering on WhatsApp, not in the DSH Web interface.',
+    `This conversation is a ${kind === 'group' ? 'WhatsApp group' : 'direct WhatsApp chat'}${who}.`,
+    'Keep replies short and conversational: no tables, no long markdown blocks, no headings.',
+    'WhatsApp renders only *bold*, _italic_ and monospace wrappers.',
+  ];
+  if (kind === 'group') {
+    lines.push('In a group, staying silent is a valid answer. React with the whatsapp_react tool when a short acknowledgement fits better than a reply.');
+    lines.push('If the message was not addressed to you, do not reply.');
+  }
+  lines.push('The person cannot see this DSH interface, so never point at panels, files or tools it cannot open.');
+  return lines.join('\n');
+}

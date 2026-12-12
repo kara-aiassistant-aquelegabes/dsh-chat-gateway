@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deriveOutbound, extractAssistantText } from '../src/derive.js';
 import { parseCommand } from '../src/bridge.js';
+import { channelNote, imageMediaType } from '../src/notes.js';
 
 test('parseCommand splits verb and argument and ignores plain text', () => {
   assert.deepEqual(parseCommand('/new'), { verb: '/new', argument: '' });
@@ -30,8 +31,7 @@ test('deriveOutbound maps the events the channel uses', () => {
   assert.deepEqual(deriveOutbound({ type: 'user/message' }), []);
 });
 
-test('channelNote states the channel, and the group case adds silence guidance', async () => {
-  const { channelNote } = await import('../src/runtime.js');
+test('channelNote states the channel, and the group case adds silence guidance', () => {
   const direct = channelNote({ kind: 'dm', label: 'me' });
   assert.match(direct, /WhatsApp/);
   assert.match(direct, /direct WhatsApp chat me/);
@@ -41,8 +41,7 @@ test('channelNote states the channel, and the group case adds silence guidance',
   assert.match(group, /silent is a valid answer/);
 });
 
-test('imageMediaType accepts the four WhatsApp image types', async () => {
-  const { imageMediaType } = await import('../src/runtime.js');
+test('imageMediaType accepts the four WhatsApp image types', () => {
   assert.equal(imageMediaType('image/jpeg; charset=binary'), 'image/jpeg');
   assert.equal(imageMediaType('image/png'), 'image/png');
   assert.equal(imageMediaType('image/webp'), 'image/webp');
