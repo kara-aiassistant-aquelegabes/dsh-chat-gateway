@@ -52,6 +52,37 @@ export function buildReactTool({ onReact, describe }) {
 export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) {
   const live = new Map();
   const selectionRef = { current: undefined, assembled: undefined };
+  const listeners = new Set();
+  const highestSeq = new Map();
+
+  /**
+   * Deliver one session event to every listener, once.
+   *
+   * A session publishes into the context that owns its agent, which is the
+   * `agents` service and not this plugin, so the plugin-level subscription alone
+   * never fires. The agent's own context is subscribed as well, and the sequence
+   * number keeps a doubled delivery from answering twice.
+   */
+  function publish(sessionId, event) {
+    const seq = typeof event?.seq === 'number' ? event.seq : undefined;
+    if (seq !== undefined) {
+      if (seq <= (highestSeq.get(sessionId) ?? -1)) return;
+      highestSeq.set(sessionId, seq);
+    }
+    for (const listener of listeners) {
+      try {
+        listener(sessionId, event);
+      } catch (error) {
+        log(`session listener failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  ctx.on('session/event', (session, event) => {
+    const sessionId = String(session?.header?.id ?? '');
+    if (!sessionId.startsWith(`${sessionPrefix}:`)) return;
+    publish(sessionId, event);
+  });
 
   const get = (name) => (typeof ctx.get === 'function' ? ctx.get(name) : undefined);
 
@@ -131,12 +162,26 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
       handle = await ctx.agents.create({ sessionId: SessionId(sessionId), meta, agentOptions, setup });
     }
 
+    // The session publishes into the context that owns the agent. Subscribing
+    // there is what actually delivers the assistant text; the plugin-level
+    // subscription stays as the fallback for a host that forwards it.
+    const stopAgentEvents = handle.agent?.ctx?.on?.('session/event', (_session, event) => {
+      publish(sessionId, event);
+    });
+    handle.agent?.ctx?.on?.('agent/error', (payload) => {
+      const reason = payload?.error;
+      log(`agent error on ${sessionId}: ${reason instanceof Error ? reason.message : String(reason)}`);
+    });
+
     const entry = {
       sessionId,
       preset,
       hooks,
       followup: (message) => handle.agent.followup(message),
-      dispose: () => handle.dispose(),
+      dispose: async () => {
+        if (typeof stopAgentEvents === 'function') stopAgentEvents();
+        await handle.dispose();
+      },
     };
     live.set(sessionId, entry);
     return entry;
@@ -180,11 +225,8 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
   }
 
   function onSessionEvent(callback) {
-    ctx.on('session/event', (session, event) => {
-      const sessionId = String(session?.header?.id ?? '');
-      if (!sessionId.startsWith(`${sessionPrefix}:`)) return;
-      callback(sessionId, event);
-    });
+    listeners.add(callback);
+    return () => listeners.delete(callback);
   }
 
   return { ensureAgent, destroyAgent, buildUserMessage, onSessionEvent, live };

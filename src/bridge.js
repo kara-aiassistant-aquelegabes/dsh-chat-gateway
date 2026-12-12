@@ -238,10 +238,13 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       const jid = jidForSession(parsed);
       for (const action of deriveOutbound(event)) {
         if (action.kind === 'busy') {
+          log(`${sessionId} turn start`);
           void driver.sendTyping(jid, 'composing');
         } else if (action.kind === 'idle') {
+          log(`${sessionId} turn end`);
           void driver.sendTyping(jid, 'paused');
         } else if (action.kind === 'text') {
+          log(`${sessionId} reply ${action.text.length} chars`);
           void send(jid, action.text);
         } else if (action.kind === 'tool') {
           log(`${sessionId} tool ${action.label}`);

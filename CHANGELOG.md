@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.20 — 2026-12-12
+
+- Fixed the reason a normal message got no answer while commands worked: the
+  session publishes `session/event` into the context that owns the agent (the
+  `agents` service), not into the plugin context, so the plugin-level
+  subscription never fired and every turn ended without a reply. The runtime now
+  also subscribes on the agent's own context, the way `dsh-subagent` does, and
+  de-duplicates by event sequence so a doubled delivery cannot answer twice.
+- Diagnostics for the next failure: `agent error on <session>` when the agent
+  reports one, and `turn start`, `turn end` and `reply <n> chars` per session, so
+  the log shows whether an event reached the gateway at all.
+- 90 tests; the turn path is still covered by the fake-runtime integration tests.
+
 ## 0.1.19 — 2026-12-12
 
 - `locale` now defaults to `en`. It governs the canned replies only: the page
