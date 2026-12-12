@@ -1,6 +1,6 @@
 {
   "name": "@kara/dsh-chat-gateway",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "In-process chat gateway for DeepSeek Harness: WhatsApp through Baileys, a preset per authorized JID, single-group policy with mention and reaction modes, configured from the Plugins settings page.",
   "type": "module",
   "main": "./src/index.js",

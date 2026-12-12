@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.5 — 2026-12-11
+
+- Eleven integration tests drive the real bridge and runtime through fake
+  agents: authorized direct message, stranger refusal, group mention policy,
+  third-party ignore, foreign-group departure, outbound delivery to the owning
+  chat, isolation from non-gateway sessions, pause and resume, the hourly
+  limit, and a pause written by another process.
+- The channel prompt and the image MIME helper moved to `src/notes.js`, which
+  imports nothing from DSH, so those cases run on a bare runner; the
+  integration file skips itself with a stated reason when the host packages are
+  absent.
+- CI is green again: the runner has no DSH host, so the suite must not require
+  one.
+
 ## 0.1.4 — 2026-12-11
 
 - The channel now follows the live configuration instead of reading it once at

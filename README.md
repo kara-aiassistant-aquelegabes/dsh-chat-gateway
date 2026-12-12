@@ -129,8 +129,11 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The test suite covers routing, group policy, session ids, chunking and state
-with no socket and no DSH process.
+The test suite covers routing, group policy, session ids, chunking, state and
+the channel lifecycle with no socket and no DSH process. Eleven integration
+cases drive the real bridge and runtime through fake agents; they import the
+`@deepseek-ai/*` packages the host supplies, so on a runner without them those
+cases are skipped with a stated reason instead of failing.
 
 ## License
 
