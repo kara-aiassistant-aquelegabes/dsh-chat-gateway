@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 — 2026-12-11
+
+- Every dropped message now logs the chat it came from, so an unauthorized
+  group is identifiable from the log even when the join event never fired.
+
 ## 0.1.2 — 2026-12-11
 
 - Fixed pairing: `pairingReset` used to stop the socket and then call `start()`,

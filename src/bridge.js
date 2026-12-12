@@ -168,7 +168,7 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     });
 
     if (decision.action === 'refuse') {
-      log(`${kind} refused: ${decision.reason}`);
+      log(`${kind} ${record.chatUser} refused: ${decision.reason}`);
       await send(sessionId, record.chatJid, REFUSAL);
       return;
     }
@@ -185,7 +185,7 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
       return;
     }
     if (decision.action === 'ignore') {
-      log(`${kind} ignored: ${decision.reason}`);
+      log(`${kind} ${record.chatJid} ignored: ${decision.reason}`);
       return;
     }
 
