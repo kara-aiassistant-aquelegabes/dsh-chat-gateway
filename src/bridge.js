@@ -276,7 +276,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     runtime.onSessionEvent((sessionId, event) => {
       const parsed = parseGatewaySessionId(sessionId);
       if (!parsed) return;
-      const jid = jidForSession(parsed);
+      // The reply goes to the JID the inbound message actually arrived on.
+      // A chat addressed by a WhatsApp linked identity (LID) is `<lid>@lid`, and
+      // a JID rebuilt as `<lid>@s.whatsapp.net` is accepted by the send call but
+      // never delivered, which is why commands answered and turns did not.
+      const jid = lastInbound.get(sessionId)?.jid ?? jidForSession(parsed);
       for (const action of deriveOutbound(event)) {
         if (action.kind === 'busy') {
           log(`${sessionId} turn start`);
@@ -285,7 +289,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
           log(`${sessionId} turn end`);
           void driver.sendTyping(jid, 'paused');
         } else if (action.kind === 'text') {
-          log(`${sessionId} reply ${action.text.length} chars`);
+          log(`${sessionId} reply ${action.text.length} chars to ${jid}: ${action.text.slice(0, 80)}`);
           void send(jid, action.text);
         } else if (action.kind === 'tool') {
           log(`${sessionId} tool ${action.label}`);

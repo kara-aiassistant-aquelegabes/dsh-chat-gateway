@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.24 — 2026-12-12
+
+- Fixed the replies that were produced but never arrived. A chat addressed by a
+  WhatsApp linked identity (LID) arrives on `<lid>@lid`, and the reply target was
+  rebuilt from the session id as `<lid>@s.whatsapp.net`: the send call succeeds
+  and WhatsApp discards the message. Commands were delivered because they answer
+  on the exact JID the message arrived on, which is why only those worked.
+- The outbound target is now the last inbound JID for that session, with the
+  session id as the fallback. The typing indicator follows the same target.
+- The reply log line carries the target and the first 80 characters, so the next
+  failure shows where the text went instead of only its length.
+- 100 tests.
+
 ## 0.1.23 — 2026-12-12
 
 - Fixed the model catalog route answering 404 on a fresh boot. It was registered
