@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.19 — 2026-12-12
+
+- `locale` now defaults to `en`. It governs the canned replies only: the page
+  labels keep following the DSH interface language, so a Portuguese interface can
+  drive an English channel and the other way round. A Spanish dictionary joins
+  the two others, for an interface running in Spanish.
+- `strangers` moved to the Direct chats tab, where the decision actually applies.
+  The last tab is now "Group limits" and says so: the hourly cap, the silence
+  window and the react filter only touch group turns.
+- A test pins the split: with the configuration in Spanish and the interface
+  translator stubbed, every label comes from the translator.
+
 ## 0.1.18 — 2026-12-12
 
 - New `locale` field with `en`, `pt-BR` and `es`, defaulting to `pt-BR`. It

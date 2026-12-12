@@ -94,7 +94,7 @@ window.__ModuleLoader__.load({
       tabPrivate: 'Direct chats',
       tabGroups: 'Groups',
       tabMessages: 'Messages',
-      tabLimits: 'Limits',
+      tabLimits: 'Group limits',
       intro:
         'Each authorized number runs its own preset. Only the senders listed for a group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
       enabled: 'Channel enabled',
@@ -124,6 +124,7 @@ window.__ModuleLoader__.load({
       quietMentions: 'A mention breaks the silence',
       keywords: 'React filter keywords, comma separated',
       strangers: 'Unknown numbers',
+      limitsHint: 'The hourly cap, the silence window and the react filter apply to groups.',
       messageRefusal: 'Text sent to an unauthorized number',
       messagePaused: 'Text sent while the channel is paused',
       messageHelp: 'Text returned by /help',
@@ -161,7 +162,7 @@ window.__ModuleLoader__.load({
       tabPrivate: 'Conversas diretas',
       tabGroups: 'Grupos',
       tabMessages: 'Mensagens',
-      tabLimits: 'Limites',
+      tabLimits: 'Limites de grupo',
       intro:
         'Cada numero autorizado roda com o preset dele. So os remetentes listados para um grupo disparam turno nele; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
       enabled: 'Canal ligado',
@@ -191,6 +192,7 @@ window.__ModuleLoader__.load({
       quietMentions: 'Mencao fura o silencio',
       keywords: 'Palavras do filtro de reacao, separadas por virgula',
       strangers: 'Numeros desconhecidos',
+      limitsHint: 'O limite por hora, a janela de silencio e o filtro de reacao valem para grupos.',
       messageRefusal: 'Texto enviado a um numero nao autorizado',
       messagePaused: 'Texto enviado enquanto o canal esta pausado',
       messageHelp: 'Texto devolvido por /help',
@@ -221,6 +223,74 @@ window.__ModuleLoader__.load({
       ignoreStranger: 'ignore: fica calado',
     };
 
+    const es = {
+      summary: 'Canal de WhatsApp: rutas, grupos y límites',
+      title: 'Canal de WhatsApp',
+      tabChannel: 'Canal',
+      tabPrivate: 'Chats directos',
+      tabGroups: 'Grupos',
+      tabMessages: 'Mensajes',
+      tabLimits: 'Límites de grupo',
+      intro:
+        'Cada número autorizado corre con su preset. Solo los remitentes listados para un grupo disparan un turno en él; cualquier otro es ignorado aunque mencione al bot. El cambio se aplica en hasta dos segundos, sin reiniciar.',
+      enabled: 'Canal activo',
+      locale: 'Idioma de la página y de los mensajes por defecto',
+      localeEn: 'Inglés',
+      localePt: 'Portugués (Brasil)',
+      localeEs: 'Español',
+      pairing: 'Reinicio de emparejamiento (activa para emparejar, desactiva después)',
+      pairingPhone: 'Número propio de la cuenta vinculada (dígitos E.164, para el código de emparejamiento)',
+      authDir: 'Directorio de la credencial',
+      workspace: 'Directorio de trabajo de las sesiones',
+      routes: 'Rutas, una por línea: jid=preset',
+      routesHint: 'Número en E.164 o JID completo, después el preset de esa persona.',
+      defaultPreset: 'Preset por defecto para un JID permitido sin ruta (vacío rechaza)',
+      groupJid: 'JID del grupo autorizado (grupo único heredado)',
+      groupPreset: 'Preset de ese grupo (heredado)',
+      groupMode: 'Modo del grupo (heredado)',
+      groups: 'Grupos autorizados, uno por línea: groupJid=preset|modo[|remitente,remitente]',
+      groupsHint: 'Modo: mention, react, always u off. Remitentes vacíos usan las rutas.',
+      groupSenders: 'Remitentes del grupo, un JID por línea (vacío usa las rutas)',
+      foreign: 'Otros grupos',
+      context: 'Mensajes del grupo inyectados como contexto',
+      media: 'Procesar imágenes en el grupo',
+      maxTurns: 'Turnos por chat por hora',
+      quietFrom: 'El silencio empieza',
+      quietTo: 'El silencio termina',
+      quietMentions: 'Una mención rompe el silencio',
+      keywords: 'Palabras del filtro de reacción, separadas por coma',
+      strangers: 'Números desconocidos',
+      limitsHint: 'El tope por hora, la ventana de silencio y el filtro de reacción se aplican a los grupos.',
+      messageRefusal: 'Texto enviado a un número no autorizado',
+      messagePaused: 'Texto enviado con el canal en pausa',
+      messageHelp: 'Texto devuelto por /help',
+      messagePing: 'Texto devuelto por /ping',
+      messageResumed: 'Texto devuelto por /resume',
+      messageSessionReset: 'Texto devuelto por /new cuando había sesión',
+      messageSessionNone: 'Texto devuelto por /new sin sesión',
+      messageUnknownCommand: 'Texto devuelto para un comando desconocido',
+      messageSendUsage: 'Texto devuelto por /send sin ruta',
+      messageSendFailed: 'Texto devuelto cuando el envío falla',
+      messagesHint: 'Cada campo acepta las variables del README, escritas como %nombre%.',
+      save: 'Guardar',
+      saving: 'Guardando...',
+      saved: 'Guardado',
+      refused: 'El Host rechazó el cambio',
+      failed: 'No se pudo guardar',
+      dirty: 'Cambios sin guardar',
+      clear: 'Limpiar este grupo',
+      readOnly: 'Esta entrada no se puede editar desde aquí.',
+      unavailable: 'La configuración todavía no está disponible.',
+      modeMention: 'mention: responde solo cuando lo llaman',
+      modeReact: 'react: reacciona cuando el filtro coincide',
+      modeAlways: 'always: responde a todo remitente autorizado',
+      modeOff: 'off: silencio',
+      leave: 'leave: sale del grupo',
+      ignore: 'ignore: queda en silencio',
+      refuse: 'refuse: responde con la línea de rechazo',
+      ignoreStranger: 'ignore: queda en silencio',
+    };
+
     /** Tabs of the page, in order. Each field names the tab it belongs to. */
     const TABS = [
       { id: 'channel', label: 'tabChannel' },
@@ -249,7 +319,7 @@ window.__ModuleLoader__.load({
       { key: 'quietTo', path: ['quietTo'], kind: 'text', label: 'quietTo', tab: 'limits' },
       { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions', tab: 'limits' },
       { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true, tab: 'limits' },
-      { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'], tab: 'limits' },
+      { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'], tab: 'private' },
       { key: 'messageRefusal', message: 'refusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal', tab: 'messages' },
       { key: 'messagePaused', message: 'paused', path: ['messagePaused'], kind: 'area', label: 'messagePaused', tab: 'messages' },
       { key: 'messageHelp', message: 'help', path: ['messageHelp'], kind: 'area', label: 'messageHelp', tab: 'messages' },
@@ -400,24 +470,24 @@ window.__ModuleLoader__.load({
         // A reply nobody customised shows the default of the selected language,
         // so changing the language visibly changes the text before saving.
         const shown =
-          field.message && isDefaultText(field.message, value) ? defaultText(field.message, draft.locale || 'pt-BR') : value;
+          field.message && isDefaultText(field.message, value) ? defaultText(field.message, draft.locale || 'en') : value;
         if (field.kind === 'boolean') {
           return h(
             'span',
             { style: styles.inline },
             h('input', { id, type: 'checkbox', checked: value === true, disabled: !editable, onChange: update(field.key) }),
-            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
           );
         }
         if (field.kind === 'select') {
           return h(
             'div',
             { style: styles.row },
-            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
             h(
               'select',
               { id, style: styles.select, value: value, disabled: !editable, onChange: update(field.key) },
-              field.options.map((option, index) => h('option', { key: option, value: option }, t(field.optionLabels[index]))),
+              field.options.map((option, index) => h('option', { key: option, value: option }, tr(field.optionLabels[index]))),
             ),
           );
         }
@@ -425,15 +495,15 @@ window.__ModuleLoader__.load({
           return h(
             'div',
             { style: styles.row },
-            h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
             h('textarea', { id, style: styles.area, value: shown, disabled: !editable, onChange: update(field.key), spellCheck: false }),
-            field.hint ? h('span', { style: styles.hint }, t(field.hint)) : null,
+            field.hint ? h('span', { style: styles.hint }, tr(field.hint)) : null,
           );
         }
         return h(
           'div',
           { style: styles.row },
-          h('label', { htmlFor: id, style: styles.label }, t(field.label)),
+          h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
           h('input', {
             id,
             style: styles.input,
@@ -449,15 +519,19 @@ window.__ModuleLoader__.load({
       }
 
       const [activeTab, setActiveTab] = React.useState('channel');
+      // The page labels follow the DSH interface language. The `locale` field
+      // governs the canned replies only, so a Portuguese interface can drive an
+      // English channel and the other way round.
+      const tr = t;
       const visibleFields = FIELDS.filter((field) => field.tab === activeTab);
       const tabsWithChanges = TABS.filter((tab) => changes(draft, state).some((op) => (FIELDS.find((field) => field.key === op.path[0]) || {}).tab === tab.id));
 
       return h(
         'div',
         { style: styles.page },
-        h('h3', { style: { margin: 0, fontSize: '16px' } }, t('title')),
-        h('p', { style: styles.note }, t('intro')),
-        state && state.writable !== true ? h('p', { style: styles.note }, t('readOnly')) : null,
+        h('h3', { style: { margin: 0, fontSize: '16px' } }, tr('title')),
+        h('p', { style: styles.note }, tr('intro')),
+        state && state.writable !== true ? h('p', { style: styles.note }, tr('readOnly')) : null,
         h(
           'div',
           { style: styles.tabs, role: 'tablist' },
@@ -478,27 +552,28 @@ window.__ModuleLoader__.load({
                   }
                 },
               },
-              t(tab.label),
+              tr(tab.label),
               tabsWithChanges.some((changed) => changed.id === tab.id) ? h('span', { style: styles.tabDot }) : null,
             ),
           ),
         ),
         h('div', { style: styles.panel, role: 'tabpanel' }, ...visibleFields.map(control)),
+        activeTab === 'limits' ? h('p', { style: styles.note }, tr('limitsHint')) : null,
         h(
           'div',
           { style: styles.footer },
-          h('button', { type: 'button', style: styles.button, disabled: !editable || pending === 0, onClick: save }, status === 'saving' ? t('saving') : t('save')),
+          h('button', { type: 'button', style: styles.button, disabled: !editable || pending === 0, onClick: save }, status === 'saving' ? tr('saving') : tr('save')),
           h(
             'span',
             { style: styles.status },
             status === 'saved'
-              ? t('saved')
+              ? tr('saved')
               : status === 'refused'
-                ? t('refused')
+                ? tr('refused')
                 : status === 'failed'
-                  ? t('failed')
+                  ? tr('failed')
                   : pending > 0
-                    ? t('dirty')
+                    ? tr('dirty')
                     : '',
           ),
         ),
@@ -508,7 +583,7 @@ window.__ModuleLoader__.load({
     /** Mount the page while the Plugins slot exists. */
     function apply(ctx) {
       const t = ctx.locale.bind(NS);
-      ctx.effect(() => ctx.locale.register(NS, { en, 'pt-BR': ptBR }), 'kara-chat-gateway: dictionaries');
+      ctx.effect(() => ctx.locale.register(NS, { en, 'pt-BR': ptBR, es }), 'kara-chat-gateway: dictionaries');
       ctx.slots.inject('plugins.row.config', () =>
         ctx.slots.register({ name: 'plugins.row.config', key: ROW_KEY, locale: NS }, RowConfigPage),
       );

@@ -168,11 +168,11 @@ test('Config exposes the documented defaults', () => {
   assert.equal(readField(parsed.foreignGroups), 'leave');
   assert.equal(readField(parsed.maxTurnsPerHour), 20);
   assert.equal(readField(parsed.multiField), undefined);
-  assert.equal(readField(parsed.locale), 'pt-BR');
+  assert.equal(readField(parsed.locale), 'en');
 });
 
 test('the locale picks the default reply text', () => {
-  const pt = resolveConfig({ routes: [] });
+  const pt = resolveConfig({ routes: [], locale: 'pt-BR' });
   assert.equal(pt.messages.refusal, 'Número não autorizado neste canal.');
   assert.match(pt.messages.ping, /Conectado:/);
 

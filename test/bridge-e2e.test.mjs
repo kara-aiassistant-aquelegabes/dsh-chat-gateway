@@ -112,6 +112,9 @@ function harness(overrides = {}) {
       enabled: true,
       authDir,
       workspace: '/app/data',
+      // The canned replies are asserted in Portuguese below; the default locale
+      // is English, so the harness pins the language it tests.
+      locale: 'pt-BR',
       // The silence window is covered by the pure suite; here it must not
       // depend on the wall clock, so from === to disables it.
       quietFrom: '00:00',

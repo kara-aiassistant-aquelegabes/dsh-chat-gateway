@@ -146,8 +146,8 @@ export const Config = z.object({
     .volatile(),
   locale: z
     .union([z.const('en'), z.const('pt-BR'), z.const('es')])
-    .default('pt-BR')
-    .description('Language of the default replies. A reply you edited keeps your text.')
+    .default('en')
+    .description('Language of the default replies, English unless set. The page labels follow the DSH interface language.')
     .volatile(),
   messageRefusal: z
     .string()
@@ -488,7 +488,7 @@ export function resolveConfig(raw = {}) {
   const authorizedGroups = groups.map((group) => ({ ...group, senders: new Set(group.senders) }));
 
   // The locale decides which default a reply still using its default follows.
-  const locale = normalizeLocale(field('locale', 'pt-BR'));
+  const locale = normalizeLocale(field('locale', 'en'));
 
   return {
     enabled: Boolean(field('enabled', false)),

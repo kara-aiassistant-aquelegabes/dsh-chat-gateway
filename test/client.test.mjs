@@ -190,3 +190,31 @@ test('a default reply follows the language and a custom one does not', () => {
   assert.equal(defaultText('refusal', 'es'), 'Número no autorizado en este canal.');
   assert.equal(defaultText('refusal', 'xx'), 'Número não autorizado neste canal.', 'an unknown locale falls back to Portuguese');
 });
+
+test('the page labels follow the DSH interface language, not the plugin locale', () => {
+  const { module } = loadClient();
+  const registered = [];
+  module.apply({
+    locale: { bind: () => (key) => `DICT:${key}`, register: () => () => {} },
+    effect: (fn) => fn(() => {}),
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (options, component) => {
+        registered.push({ options, component });
+        return () => {};
+      },
+    },
+  });
+  const component = registered[0].component;
+  // The configuration asks for Spanish while the interface is whatever the DSH
+  // translator says: the labels must come from the translator.
+  const rendered = component({
+    view: 'page',
+    t: (key) => `DICT:${key}`,
+    form: { state: { value: { locale: 'es' }, writable: true, revision: 1 } },
+  });
+  const text = JSON.stringify(rendered);
+  assert.match(text, /DICT:tabChannel/, 'tab labels come from the DSH dictionary');
+  assert.match(text, /DICT:enabled/, 'field labels come from the DSH dictionary');
+  assert.match(text, /DICT:locale/, 'the language field itself is translated by the DSH dictionary');
+});

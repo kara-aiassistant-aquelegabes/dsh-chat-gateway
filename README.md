@@ -67,15 +67,15 @@ shows up in the chat instead of disappearing.
 
 ### Language
 
-`locale` (`en`, `pt-BR` or `es`) sets the language of the default replies, and
-the defaults are written in the markup WhatsApp renders (`*bold*` labels, `- `
-bullets). A reply you never edited follows the language: switch it and the text
-changes, with nothing else to do. A reply you edited keeps your text in every
-language, and an empty field always resolves to the default.
+`locale` (`en`, `pt-BR` or `es`, English by default) sets the language of the
+default replies, and the defaults are written in the markup WhatsApp renders
+(`*bold*` labels, `- ` bullets). A reply you never edited follows the language:
+switch it and the text changes, with nothing else to do. A reply you edited keeps
+your text in every language, and an empty field always resolves to the default.
 
 The page shows the text that will actually be sent, so the language switch is
 visible before saving. The page's own labels follow the DSH interface language,
-not this field.
+not this field, so a Portuguese interface can drive an English channel.
 
 | Field | Sent when | Variables |
 |---|---|---|
