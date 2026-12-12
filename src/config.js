@@ -11,50 +11,23 @@
  */
 
 import z from '@deepseek-ai/schemastery';
+import { MESSAGES_BY_LOCALE, effectiveMessage, normalizeLocale } from './message-defaults.js';
 
 const CLOCK = /^([01]?\d|2[0-4]):([0-5]\d)$/;
 
-/** Default help text, replaced by the `messageHelp` field when set. */
-export const DEFAULT_HELP = [
-  'Comandos do canal:',
-  '/help mostra esta lista',
-  '/new encerra a sessão atual e abre outra',
-  '/ping mostra o estado da conexão',
-  '/pause cala o canal até /resume',
-  '/resume reabre o canal',
-  '/send <caminho> envia um arquivo local para este chat',
-].join('\n');
+/** The Portuguese defaults double as the schema defaults; the locale table is the single source. */
+const PT_BR_DEFAULTS = MESSAGES_BY_LOCALE['pt-BR'];
 
-/** Default `/ping` reply; the variables are filled by the bridge. */
-export const DEFAULT_PING = [
-  'Conectado: %connected_status%',
-  'Número: %owned_number%',
-  'Preset: %preset%',
-].join('\n');
-
-/** Default refusal line for an unauthorized sender. */
-export const DEFAULT_REFUSAL = 'Número não autorizado neste canal.';
-
-/** Default line while the channel is paused. */
-export const DEFAULT_PAUSED = 'Canal pausado. Use /resume para reabrir.';
-
-/** Default line after /resume. */
-export const DEFAULT_RESUMED = 'Canal reaberto.';
-
-/** Default line after /new when a session existed. */
-export const DEFAULT_SESSION_RESET = 'Sessão encerrada. A próxima mensagem abre outra.';
-
-/** Default line after /new when there was no session. */
-export const DEFAULT_SESSION_NONE = 'Não havia sessão para encerrar.';
-
-/** Default line for an unknown command. */
-export const DEFAULT_UNKNOWN_COMMAND = 'Comando desconhecido. Use /help.';
-
-/** Default line for /send without a path. */
-export const DEFAULT_SEND_USAGE = 'Uso: /send <caminho absoluto>';
-
-/** Default line when a file could not be sent. */
-export const DEFAULT_SEND_FAILED = 'Falha ao enviar: %error%';
+export const DEFAULT_HELP = PT_BR_DEFAULTS.help;
+export const DEFAULT_PING = PT_BR_DEFAULTS.ping;
+export const DEFAULT_REFUSAL = PT_BR_DEFAULTS.refusal;
+export const DEFAULT_PAUSED = PT_BR_DEFAULTS.paused;
+export const DEFAULT_RESUMED = PT_BR_DEFAULTS.resumed;
+export const DEFAULT_SESSION_RESET = PT_BR_DEFAULTS.sessionReset;
+export const DEFAULT_SESSION_NONE = PT_BR_DEFAULTS.sessionNone;
+export const DEFAULT_UNKNOWN_COMMAND = PT_BR_DEFAULTS.unknownCommand;
+export const DEFAULT_SEND_USAGE = PT_BR_DEFAULTS.sendUsage;
+export const DEFAULT_SEND_FAILED = PT_BR_DEFAULTS.sendFailed;
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -170,6 +143,11 @@ export const Config = z.object({
     .union([z.const('refuse'), z.const('ignore')])
     .default('refuse')
     .description('Reply with the refusal line, or stay silent, when an unauthorized JID writes.')
+    .volatile(),
+  locale: z
+    .union([z.const('en'), z.const('pt-BR'), z.const('es')])
+    .default('pt-BR')
+    .description('Language of the default replies. A reply you edited keeps your text.')
     .volatile(),
   messageRefusal: z
     .string()
@@ -509,6 +487,9 @@ export function resolveConfig(raw = {}) {
   // One conversion, so the list and the lookup share the same objects.
   const authorizedGroups = groups.map((group) => ({ ...group, senders: new Set(group.senders) }));
 
+  // The locale decides which default a reply still using its default follows.
+  const locale = normalizeLocale(field('locale', 'pt-BR'));
+
   return {
     enabled: Boolean(field('enabled', false)),
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
@@ -517,17 +498,18 @@ export function resolveConfig(raw = {}) {
     pairingPhone: String(field('pairingPhone', '')).replace(/[^0-9]/g, ''),
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
     strangers: field('strangers', 'refuse') === 'ignore' ? 'ignore' : 'refuse',
+    locale,
     messages: {
-      refusal: String(field('messageRefusal', DEFAULT_REFUSAL)),
-      paused: String(field('messagePaused', DEFAULT_PAUSED)),
-      help: String(field('messageHelp', DEFAULT_HELP)),
-      ping: String(field('messagePing', DEFAULT_PING)),
-      resumed: String(field('messageResumed', DEFAULT_RESUMED)),
-      sessionReset: String(field('messageSessionReset', DEFAULT_SESSION_RESET)),
-      sessionNone: String(field('messageSessionNone', DEFAULT_SESSION_NONE)),
-      unknownCommand: String(field('messageUnknownCommand', DEFAULT_UNKNOWN_COMMAND)),
-      sendUsage: String(field('messageSendUsage', DEFAULT_SEND_USAGE)),
-      sendFailed: String(field('messageSendFailed', DEFAULT_SEND_FAILED)),
+      refusal: effectiveMessage('refusal', field('messageRefusal', ''), locale),
+      paused: effectiveMessage('paused', field('messagePaused', ''), locale),
+      help: effectiveMessage('help', field('messageHelp', ''), locale),
+      ping: effectiveMessage('ping', field('messagePing', ''), locale),
+      resumed: effectiveMessage('resumed', field('messageResumed', ''), locale),
+      sessionReset: effectiveMessage('sessionReset', field('messageSessionReset', ''), locale),
+      sessionNone: effectiveMessage('sessionNone', field('messageSessionNone', ''), locale),
+      unknownCommand: effectiveMessage('unknownCommand', field('messageUnknownCommand', ''), locale),
+      sendUsage: effectiveMessage('sendUsage', field('messageSendUsage', ''), locale),
+      sendFailed: effectiveMessage('sendFailed', field('messageSendFailed', ''), locale),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),

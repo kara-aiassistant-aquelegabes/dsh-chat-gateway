@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.18 — 2026-12-12
+
+- New `locale` field with `en`, `pt-BR` and `es`, defaulting to `pt-BR`. It
+  selects the language of the default replies: an empty field, or one still
+  holding a shipped default in any language, resolves to the default of the
+  current locale, so switching language switches those texts. A reply the
+  operator edited keeps their text in every language.
+- The default replies are written in WhatsApp markup: `*bold*` labels and `- `
+  bullets in the help list, bold labels in `/ping` and in the failure line.
+- The page shows the text that will actually be sent, so a language switch is
+  visible before saving, and the language field sits at the top of the Channel
+  tab.
+- `src/message-defaults.js` is the single source of the defaults; the client half
+  carries a copy because it runs in the browser, and a test compares the two
+  tables key by key so they cannot drift.
+- Tests for the locale resolution, the "still a default" rule, the custom text
+  that survives, the unknown-locale fallback and the client/host parity. 89
+  tests total.
+
 ## 0.1.17 — 2026-12-12
 
 - Outbound formatting now follows WhatsApp's own list, taken from its help page:

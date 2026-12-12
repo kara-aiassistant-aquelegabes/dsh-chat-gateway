@@ -65,6 +65,18 @@ Every reply the plugin sends on its own is a field on the page, and any of them
 may use `%name%` variables. An unknown placeholder is left as written, so a typo
 shows up in the chat instead of disappearing.
 
+### Language
+
+`locale` (`en`, `pt-BR` or `es`) sets the language of the default replies, and
+the defaults are written in the markup WhatsApp renders (`*bold*` labels, `- `
+bullets). A reply you never edited follows the language: switch it and the text
+changes, with nothing else to do. A reply you edited keeps your text in every
+language, and an empty field always resolves to the default.
+
+The page shows the text that will actually be sent, so the language switch is
+visible before saving. The page's own labels follow the DSH interface language,
+not this field.
+
 | Field | Sent when | Variables |
 |---|---|---|
 | `messageHelp` | `/help` | `%session%`, `%chat%` |

@@ -168,4 +168,45 @@ test('Config exposes the documented defaults', () => {
   assert.equal(readField(parsed.foreignGroups), 'leave');
   assert.equal(readField(parsed.maxTurnsPerHour), 20);
   assert.equal(readField(parsed.multiField), undefined);
+  assert.equal(readField(parsed.locale), 'pt-BR');
+});
+
+test('the locale picks the default reply text', () => {
+  const pt = resolveConfig({ routes: [] });
+  assert.equal(pt.messages.refusal, 'Número não autorizado neste canal.');
+  assert.match(pt.messages.ping, /Conectado:/);
+
+  const en = resolveConfig({ routes: [], locale: 'en' });
+  assert.equal(en.messages.refusal, 'This number is not authorized on this channel.');
+  assert.match(en.messages.ping, /Connected:/);
+  assert.match(en.messages.help, /Channel commands/);
+
+  const es = resolveConfig({ routes: [], locale: 'es' });
+  assert.equal(es.messages.refusal, 'Número no autorizado en este canal.');
+  assert.match(es.messages.help, /Comandos del canal/);
+});
+
+test('a reply still holding another language default follows the locale', () => {
+  // What an older configuration stores: the Portuguese default as a literal.
+  const snapshot = resolveConfig({
+    routes: [],
+    locale: 'en',
+    messageRefusal: 'Número não autorizado neste canal.',
+  });
+  assert.equal(snapshot.messages.refusal, 'This number is not authorized on this channel.');
+  assert.equal(snapshot.locale, 'en');
+});
+
+test('a reply the operator edited survives every locale', () => {
+  for (const locale of ['en', 'pt-BR', 'es']) {
+    const snapshot = resolveConfig({ routes: [], locale, messageRefusal: 'Fale com o atendente.' });
+    assert.equal(snapshot.messages.refusal, 'Fale com o atendente.', locale);
+  }
+});
+
+test('an unknown locale falls back to Portuguese Brazil', () => {
+  assert.equal(resolveConfig({ routes: [], locale: 'fr' }).locale, 'pt-BR');
+  assert.equal(resolveConfig({ routes: [], locale: 'pt' }).locale, 'pt-BR');
+  assert.equal(resolveConfig({ routes: [], locale: 'en-US' }).locale, 'en');
+  assert.equal(resolveConfig({ routes: [], locale: 'es-MX' }).locale, 'es');
 });

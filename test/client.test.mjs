@@ -169,3 +169,24 @@ test('the page is split into tabs and opens on the channel one', () => {
     assert.equal(props.style.borderBottomColor, undefined, 'no per-tab underline colour');
   }
 });
+
+test('the page carries the same reply defaults as the host', async () => {
+  const { module } = loadClient();
+  const { MESSAGES_BY_LOCALE, MESSAGE_KEYS } = await import('../src/message-defaults.js');
+  for (const locale of ['en', 'pt-BR', 'es']) {
+    for (const key of MESSAGE_KEYS) {
+      assert.equal(module.messageDefaults[locale][key], MESSAGES_BY_LOCALE[locale][key], `${locale}/${key}`);
+    }
+  }
+});
+
+test('a default reply follows the language and a custom one does not', () => {
+  const { module } = loadClient();
+  const { isDefaultText, defaultText } = module.helpers;
+  assert.equal(isDefaultText('refusal', ''), true);
+  assert.equal(isDefaultText('refusal', 'Número não autorizado neste canal.'), true, 'the Portuguese default is still a default');
+  assert.equal(isDefaultText('refusal', 'Fale com o atendente.'), false);
+  assert.equal(defaultText('refusal', 'en'), 'This number is not authorized on this channel.');
+  assert.equal(defaultText('refusal', 'es'), 'Número no autorizado en este canal.');
+  assert.equal(defaultText('refusal', 'xx'), 'Número não autorizado neste canal.', 'an unknown locale falls back to Portuguese');
+});

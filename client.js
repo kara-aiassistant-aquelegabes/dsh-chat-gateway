@@ -26,6 +26,67 @@ window.__ModuleLoader__.load({
     /** Bundle and row this page configures. */
     const ROW_KEY = '@kara/dsh-chat-gateway#kara-chat-gateway';
 
+    /**
+     * Default reply texts, mirroring `src/message-defaults.js`.
+     *
+     * The page needs them to show what will actually be sent when a field is
+     * empty, and to follow the selected language before anything is saved. A
+     * test compares this table with the host one, so the two cannot drift.
+     */
+    const MESSAGE_DEFAULTS = {
+      en: {
+        help: '*Channel commands*\n- /help shows this list\n- /new closes the current session and opens another\n- /ping shows the connection state\n- /pause mutes the channel until /resume\n- /resume reopens the channel\n- /send <path> sends a local file to this chat',
+        ping: '*Connected:* %connected_status%\n*Number:* %owned_number%\n*Preset:* %preset%',
+        refusal: 'This number is not authorized on this channel.',
+        paused: 'Channel paused. Use /resume to reopen.',
+        resumed: 'Channel reopened.',
+        sessionReset: 'Session closed. The next message opens a new one.',
+        sessionNone: 'There was no session to close.',
+        unknownCommand: 'Unknown command. Use /help.',
+        sendUsage: 'Usage: /send <absolute path>',
+        sendFailed: '*Send failed:* %error%',
+      },
+      'pt-BR': {
+        help: '*Comandos do canal*\n- /help mostra esta lista\n- /new encerra a sessão atual e abre outra\n- /ping mostra o estado da conexão\n- /pause cala o canal até /resume\n- /resume reabre o canal\n- /send <caminho> envia um arquivo local para este chat',
+        ping: '*Conectado:* %connected_status%\n*Número:* %owned_number%\n*Preset:* %preset%',
+        refusal: 'Número não autorizado neste canal.',
+        paused: 'Canal pausado. Use /resume para reabrir.',
+        resumed: 'Canal reaberto.',
+        sessionReset: 'Sessão encerrada. A próxima mensagem abre outra.',
+        sessionNone: 'Não havia sessão para encerrar.',
+        unknownCommand: 'Comando desconhecido. Use /help.',
+        sendUsage: 'Uso: /send <caminho absoluto>',
+        sendFailed: '*Falha ao enviar:* %error%',
+      },
+      es: {
+        help: '*Comandos del canal*\n- /help muestra esta lista\n- /new cierra la sesión actual y abre otra\n- /ping muestra el estado de la conexión\n- /pause silencia el canal hasta /resume\n- /resume reabre el canal\n- /send <ruta> envía un archivo local a este chat',
+        ping: '*Conectado:* %connected_status%\n*Número:* %owned_number%\n*Preset:* %preset%',
+        refusal: 'Número no autorizado en este canal.',
+        paused: 'Canal en pausa. Usa /resume para reabrir.',
+        resumed: 'Canal reabierto.',
+        sessionReset: 'Sesión cerrada. El próximo mensaje abre otra.',
+        sessionNone: 'No había sesión para cerrar.',
+        unknownCommand: 'Comando desconocido. Usa /help.',
+        sendUsage: 'Uso: /send <ruta absoluta>',
+        sendFailed: '*Error al enviar:* %error%',
+      },
+    };
+
+    const LOCALE_IDS = ['en', 'pt-BR', 'es'];
+
+    /** Whether a stored text is empty or still one of the shipped defaults. */
+    function isDefaultText(messageKey, text) {
+      const value = String(text ?? '').trim();
+      if (value.length === 0) return true;
+      return LOCALE_IDS.some((locale) => MESSAGE_DEFAULTS[locale][messageKey] === value);
+    }
+
+    /** Default text of a reply in one locale. */
+    function defaultText(messageKey, locale) {
+      const table = MESSAGE_DEFAULTS[locale] ?? MESSAGE_DEFAULTS['pt-BR'];
+      return table[messageKey] ?? '';
+    }
+
     const en = {
       summary: 'WhatsApp channel: routes, groups and limits',
       title: 'WhatsApp channel',
@@ -37,6 +98,10 @@ window.__ModuleLoader__.load({
       intro:
         'Each authorized number runs its own preset. Only the senders listed for a group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
       enabled: 'Channel enabled',
+      locale: 'Language of the default replies',
+      localeEn: 'English',
+      localePt: 'Portuguese (Brazil)',
+      localeEs: 'Spanish',
       pairing: 'Pairing reset (turn on to pair, turn off afterwards)',
       pairingPhone: 'Own number of the linked account (E.164 digits, for the pairing code)',
       authDir: 'Credential directory',
@@ -100,6 +165,10 @@ window.__ModuleLoader__.load({
       intro:
         'Cada numero autorizado roda com o preset dele. So os remetentes listados para um grupo disparam turno nele; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.',
       enabled: 'Canal ligado',
+      locale: 'Idioma das mensagens padrao',
+      localeEn: 'Ingles',
+      localePt: 'Portugues (Brasil)',
+      localeEs: 'Espanhol',
       pairing: 'Reset de pareamento (ligue para parear, desligue depois)',
       pairingPhone: 'Numero proprio da conta vinculada (digitos E.164, para o codigo de pareamento)',
       authDir: 'Diretorio da credencial',
@@ -163,6 +232,7 @@ window.__ModuleLoader__.load({
 
     const FIELDS = [
       { key: 'enabled', path: ['enabled'], kind: 'boolean', label: 'enabled', tab: 'channel' },
+      { key: 'locale', path: ['locale'], kind: 'select', label: 'locale', options: ['en', 'pt-BR', 'es'], optionLabels: ['localeEn', 'localePt', 'localeEs'], tab: 'channel' },
       { key: 'pairingReset', path: ['pairingReset'], kind: 'boolean', label: 'pairing', tab: 'channel' },
       { key: 'pairingPhone', path: ['pairingPhone'], kind: 'text', label: 'pairingPhone', wide: true, tab: 'channel' },
       { key: 'authDir', path: ['authDir'], kind: 'text', label: 'authDir', wide: true, tab: 'channel' },
@@ -180,16 +250,16 @@ window.__ModuleLoader__.load({
       { key: 'quietExceptMentions', path: ['quietExceptMentions'], kind: 'boolean', label: 'quietMentions', tab: 'limits' },
       { key: 'reactFilterKeywords', path: ['reactFilterKeywords'], kind: 'text', label: 'keywords', wide: true, tab: 'limits' },
       { key: 'strangers', path: ['strangers'], kind: 'select', label: 'strangers', options: ['refuse', 'ignore'], optionLabels: ['refuse', 'ignoreStranger'], tab: 'limits' },
-      { key: 'messageRefusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal', tab: 'messages' },
-      { key: 'messagePaused', path: ['messagePaused'], kind: 'area', label: 'messagePaused', tab: 'messages' },
-      { key: 'messageHelp', path: ['messageHelp'], kind: 'area', label: 'messageHelp', tab: 'messages' },
-      { key: 'messagePing', path: ['messagePing'], kind: 'area', label: 'messagePing', tab: 'messages' },
-      { key: 'messageResumed', path: ['messageResumed'], kind: 'area', label: 'messageResumed', tab: 'messages' },
-      { key: 'messageSessionReset', path: ['messageSessionReset'], kind: 'area', label: 'messageSessionReset', tab: 'messages' },
-      { key: 'messageSessionNone', path: ['messageSessionNone'], kind: 'area', label: 'messageSessionNone', tab: 'messages' },
-      { key: 'messageUnknownCommand', path: ['messageUnknownCommand'], kind: 'area', label: 'messageUnknownCommand', tab: 'messages' },
-      { key: 'messageSendUsage', path: ['messageSendUsage'], kind: 'area', label: 'messageSendUsage', tab: 'messages' },
-      { key: 'messageSendFailed', path: ['messageSendFailed'], kind: 'area', label: 'messageSendFailed', tab: 'messages' },
+      { key: 'messageRefusal', message: 'refusal', path: ['messageRefusal'], kind: 'area', label: 'messageRefusal', tab: 'messages' },
+      { key: 'messagePaused', message: 'paused', path: ['messagePaused'], kind: 'area', label: 'messagePaused', tab: 'messages' },
+      { key: 'messageHelp', message: 'help', path: ['messageHelp'], kind: 'area', label: 'messageHelp', tab: 'messages' },
+      { key: 'messagePing', message: 'ping', path: ['messagePing'], kind: 'area', label: 'messagePing', tab: 'messages' },
+      { key: 'messageResumed', message: 'resumed', path: ['messageResumed'], kind: 'area', label: 'messageResumed', tab: 'messages' },
+      { key: 'messageSessionReset', message: 'sessionReset', path: ['messageSessionReset'], kind: 'area', label: 'messageSessionReset', tab: 'messages' },
+      { key: 'messageSessionNone', message: 'sessionNone', path: ['messageSessionNone'], kind: 'area', label: 'messageSessionNone', tab: 'messages' },
+      { key: 'messageUnknownCommand', message: 'unknownCommand', path: ['messageUnknownCommand'], kind: 'area', label: 'messageUnknownCommand', tab: 'messages' },
+      { key: 'messageSendUsage', message: 'sendUsage', path: ['messageSendUsage'], kind: 'area', label: 'messageSendUsage', tab: 'messages' },
+      { key: 'messageSendFailed', message: 'sendFailed', path: ['messageSendFailed'], kind: 'area', label: 'messageSendFailed', tab: 'messages' },
     ];
 
     const styles = {
@@ -327,6 +397,10 @@ window.__ModuleLoader__.load({
       function control(field) {
         const id = 'chat-gateway-' + field.key;
         const value = draft[field.key];
+        // A reply nobody customised shows the default of the selected language,
+        // so changing the language visibly changes the text before saving.
+        const shown =
+          field.message && isDefaultText(field.message, value) ? defaultText(field.message, draft.locale || 'pt-BR') : value;
         if (field.kind === 'boolean') {
           return h(
             'span',
@@ -352,7 +426,7 @@ window.__ModuleLoader__.load({
             'div',
             { style: styles.row },
             h('label', { htmlFor: id, style: styles.label }, t(field.label)),
-            h('textarea', { id, style: styles.area, value: value, disabled: !editable, onChange: update(field.key), spellCheck: false }),
+            h('textarea', { id, style: styles.area, value: shown, disabled: !editable, onChange: update(field.key), spellCheck: false }),
             field.hint ? h('span', { style: styles.hint }, t(field.hint)) : null,
           );
         }
@@ -440,6 +514,11 @@ window.__ModuleLoader__.load({
       );
     }
 
-    return { inject: ['slots', 'locale'], apply };
+    return {
+      inject: ['slots', 'locale'],
+      apply,
+      messageDefaults: MESSAGE_DEFAULTS,
+      helpers: { isDefaultText, defaultText, LOCALE_IDS },
+    };
   },
 });
