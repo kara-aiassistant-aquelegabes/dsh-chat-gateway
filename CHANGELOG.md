@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-11
+
+- Fixed pairing: `pairingReset` used to stop the socket and then call `start()`,
+  which saw the instance as stopped and returned without opening a QR. A fresh
+  start now clears that flag, and the credential is removed only after the old
+  socket is closed.
+- A group join is compared against the configured group before the log line, so
+  the configured group is never reported as foreign.
+
 ## 0.1.1 — 2026-12-11
 
 - Group sessions run without shell or file writes: the agent scope denies

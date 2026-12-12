@@ -160,7 +160,9 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
   }
 
   async function start() {
-    if (stopped) return;
+    // A pairing reset stops the socket and immediately starts a new one, so a
+    // fresh start clears the stopped flag instead of bailing out.
+    stopped = false;
     mkdirSync(authDir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
     const created = makeWASocket({

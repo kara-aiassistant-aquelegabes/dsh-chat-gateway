@@ -79,7 +79,7 @@ export function apply(ctx, rawConfig = {}) {
       log,
       onInbound: (record) => holder.bridge?.handleInbound(record),
       onGroupJoined: (groupJid) => {
-        const wanted = holder.bridge ? getSnapshot().group.jid?.jid : null;
+        const wanted = getSnapshot().group.jid?.jid ?? null;
         if (wanted && groupJid === wanted) return;
         log(`added to a group outside the allowlist: ${groupJid}`);
         if (getSnapshot().group.foreign === 'leave') {
@@ -114,8 +114,8 @@ export function apply(ctx, rawConfig = {}) {
     entry.lastPairingReset = snapshot.pairingReset;
     if (!snapshot.pairingReset) return;
     log('pairingReset is on: discarding the stored credential and pairing again');
-    entry.driver.resetCredential();
     entry.driver.stop();
+    entry.driver.resetCredential();
     clearAuthInvalid(stateFile);
     markPairingStarted(stateFile);
     void entry.driver.start().catch((error) => log(`pairing restart failed: ${error instanceof Error ? error.message : String(error)}`));
