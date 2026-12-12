@@ -255,6 +255,24 @@ again, and remove the old device in the phone's linked-devices screen.
 
 Only authorized senders can run commands. `/pause` survives a restart.
 
+## Known issues
+
+**A session held by the host cannot be reused, so a restart can open a new one.**
+When the Web interface restores a session and holds its write handle, the plugin's
+`resume` answers `session "..." is already owned by an active write handle`. That is
+an in-process claim, not a stale lock: the host owns the session, so nothing the
+plugin does can take it back. The channel keeps working by moving the chat to a
+fresh id (`...#2`), which is a new session in the list, and by suppressing the
+second identical reply so one bubble arrives. A stored session that shows this
+behaviour has usually been opened in the interface at some point; every stored
+gateway session here reports cwd `/app/data/whatsapp`, so the working directory is
+not the cause.
+
+Sharing is not possible without the host exposing a takeover, so this stays a known
+issue. The workaround is to select another session in the Web interface before
+restarting the container, which stops the gateway session from being the restored
+one.
+
 ## Security
 
 This plugin gives a WhatsApp chat the same tools the DSH session has. With a
