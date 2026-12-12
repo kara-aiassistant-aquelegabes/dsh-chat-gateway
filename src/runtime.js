@@ -54,6 +54,8 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
   const selectionRef = { current: undefined, assembled: undefined };
   const listeners = new Set();
   const highestSeq = new Map();
+  /** In-flight agent creations, so a duplicated delivery cannot race itself. */
+  const pending = new Map();
 
   /**
    * Deliver one session event to every listener, once.
@@ -123,13 +125,26 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
     return catalog;
   }
 
-  async function ensureAgent(sessionId, { preset, label, kind, hooks, selection: wanted }) {
+  async function ensureAgent(sessionId, options) {
     const existing = live.get(sessionId);
     if (existing) {
-      existing.hooks = hooks;
+      existing.hooks = options.hooks;
       return existing;
     }
+    // Two deliveries of the same chat must not both create an agent: one wins,
+    // the other gets "session already exists" and used to crash the process.
+    const running = pending.get(sessionId);
+    if (running) {
+      const entry = await running;
+      entry.hooks = options.hooks;
+      return entry;
+    }
+    const creation = createAgentEntry(sessionId, options).finally(() => pending.delete(sessionId));
+    pending.set(sessionId, creation);
+    return creation;
+  }
 
+  async function createAgentEntry(sessionId, { preset, label, kind, hooks, selection: wanted }) {
     const selection = wanted?.provider && wanted?.model ? { provider: wanted.provider, model: wanted.model } : hostDefault();
     const agentOptions = selection ? { provider: selection.provider, model: selection.model } : undefined;
     selectionRef.current = selection ?? undefined;
@@ -178,18 +193,37 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
     const meta = { cwd: cwd ?? process.cwd() };
     if (preset) meta.agentPreset = preset;
 
+    // Resume first: the session usually exists after a restart. The errors are
+    // logged because the previous version swallowed them and then failed on
+    // create with "session already exists", which took the whole process down.
     let handle;
+    let lastError;
     for (let attempt = 0; attempt < 3 && !handle; attempt += 1) {
       try {
         handle = await ctx.agents.resume({ resumeSessionId: SessionId(sessionId), agentOptions, setup });
       } catch (error) {
+        lastError = error;
         const message = error instanceof Error ? error.message : String(error);
-        if (!/while it is live|already exists/.test(message)) break;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        log(`resume ${sessionId} failed (attempt ${attempt + 1}): ${message}`);
+        if (!/while it is live|already exists|not found|no stored/i.test(message)) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
       }
     }
     if (!handle) {
-      handle = await ctx.agents.create({ sessionId: SessionId(sessionId), meta, agentOptions, setup });
+      try {
+        handle = await ctx.agents.create({ sessionId: SessionId(sessionId), meta, agentOptions, setup });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log(`create ${sessionId} failed: ${message}`);
+        if (/already exists/.test(message)) {
+          // A concurrent delivery or a half-torn session: one more resume after
+          // the loser of the race has finished releases it.
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          handle = await ctx.agents.resume({ resumeSessionId: SessionId(sessionId), agentOptions, setup });
+        } else {
+          throw error;
+        }
+      }
     }
 
     // The session publishes into the context that owns the agent. Subscribing

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.25 — 2026-12-12
+
+- Fixed a crash that took `dsh web` down with `fatal load failure: session "..."
+  already exists`. The agent creation failed, the rejection escaped the driver
+  callback, and the host treated it as a fatal load failure. Three changes:
+  creations are serialized per session so a duplicated delivery cannot race
+  itself, a failed resume is logged instead of swallowed and a create that
+  answers "already exists" retries the resume once, and the inbound path is
+  wrapped so one bad chat cannot take the process down.
+- Every inbound failure now answers in the chat with `messageTurnFailed`
+  (`%reason%`) instead of passing silently.
+- The resume and create errors carry their real message in the log, which is
+  what the previous version hid.
+- The four model and failure replies gained page labels in the three
+  dictionaries; they were showing raw keys.
+- 100 tests.
+
 ## 0.1.24 — 2026-12-12
 
 - Fixed the replies that were produced but never arrived. A chat addressed by a

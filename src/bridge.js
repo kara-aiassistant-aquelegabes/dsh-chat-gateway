@@ -262,12 +262,28 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       allowed: snapshot.allowedModels ?? [],
       hostDefault: runtime.hostDefault?.() ?? null,
     });
-    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection });
+    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection }).catch(async (error) => {
+      // A failure here used to reject out of the driver callback and take the
+      // whole Web process down with "fatal load failure". It is one chat's
+      // problem: log it, tell the chat, keep the channel alive.
+      const reason = error instanceof Error ? error.message : String(error);
+      log(`agent for ${sessionId} could not start: ${reason}`);
+      await send(record.chatJid, renderTemplate(snapshot.messages.turnFailed, { session: sessionId, chat: record.chatUser ?? record.chatJid, reason }));
+      return null;
+    });
+    if (!agent) return;
 
     const context = record.group ? groupContext(canonicalUser, snapshot.group.contextMessages) : '';
     const body = `${context}${record.text}`.trim() || record.text;
-    const message = await runtime.buildUserMessage(body, record.media);
-    agent.followup(message);
+    try {
+      const message = await runtime.buildUserMessage(body, record.media);
+      agent.followup(message);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      log(`turn for ${sessionId} failed to queue: ${reason}`);
+      await send(record.chatJid, renderTemplate(snapshot.messages.turnFailed, { session: sessionId, chat: record.chatUser ?? record.chatJid, reason }));
+      return;
+    }
     if (record.group) remember(canonicalUser, record.senderUser, record.text, snapshot.group.contextMessages);
     log(`${kind} turn started: session=${sessionId} preset=${decision.preset} model=${formatModel(selection) || 'host default'}`);
   }

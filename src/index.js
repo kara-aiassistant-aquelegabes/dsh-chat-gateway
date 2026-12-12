@@ -72,7 +72,12 @@ function createDriver(authDir, getSnapshot) {
     authDir,
     log,
     getPairingPhone: () => getSnapshot().pairingPhone,
-    onInbound: (record) => HOLDER.bridge?.handleInbound(record),
+    // Never let a rejection escape into the driver: an unhandled one is a fatal
+    // load failure for the host, which is how one bad chat took the GUI down.
+    onInbound: (record) =>
+      Promise.resolve()
+        .then(() => HOLDER.bridge?.handleInbound(record))
+        .catch((error) => log(`inbound failed: ${error instanceof Error ? error.message : String(error)}`)),
     onGroupJoined: (groupJid) => {
       if (HOLDER.bridge?.isKnownGroup(groupJid)) return;
       log(`added to a group outside the allowlist: ${groupJid}`);

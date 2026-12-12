@@ -32,6 +32,7 @@ export const DEFAULT_SEND_FAILED = PT_BR_DEFAULTS.sendFailed;
 export const DEFAULT_MODEL_LIST = PT_BR_DEFAULTS.modelList;
 export const DEFAULT_MODEL_CHANGED = PT_BR_DEFAULTS.modelChanged;
 export const DEFAULT_MODEL_ERROR = PT_BR_DEFAULTS.modelError;
+export const DEFAULT_TURN_FAILED = PT_BR_DEFAULTS.turnFailed;
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -217,6 +218,11 @@ export const Config = z.object({
     .string()
     .default(DEFAULT_MODEL_ERROR)
     .description('Text returned when /model refuses the request. Variable: %reason%.')
+    .volatile(),
+  messageTurnFailed: z
+    .string()
+    .default(DEFAULT_TURN_FAILED)
+    .description('Text sent when a turn could not start. Variable: %reason%.')
     .volatile(),
   defaultModel: z
     .string()
@@ -548,6 +554,7 @@ export function resolveConfig(raw = {}) {
       modelList: effectiveMessage('modelList', field('messageModelList', ''), locale),
       modelChanged: effectiveMessage('modelChanged', field('messageModelChanged', ''), locale),
       modelError: effectiveMessage('modelError', field('messageModelError', ''), locale),
+      turnFailed: effectiveMessage('turnFailed', field('messageTurnFailed', ''), locale),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),

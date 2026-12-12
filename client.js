@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
         modelList: '*Model:* %active%\n%models%',
         modelChanged: '*Model set to:* %model%',
         modelError: 'I could not switch: %reason%',
+        turnFailed: 'I could not run this turn: %reason%',
       },
       'pt-BR': {
         help: '*Comandos do canal*\n- /help mostra esta lista\n- /new encerra a sessão atual e abre outra\n- /ping mostra o estado da conexão\n- /pause cala o canal até /resume\n- /resume reabre o canal\n- /send <caminho> envia um arquivo local para este chat\n- /model lista os modelos e troca o deste chat',
@@ -63,6 +64,7 @@ window.__ModuleLoader__.load({
         modelList: '*Modelo:* %active%\n%models%',
         modelChanged: '*Modelo definido:* %model%',
         modelError: 'Não consegui trocar: %reason%',
+        turnFailed: 'Não consegui rodar este turno: %reason%',
       },
       es: {
         help: '*Comandos del canal*\n- /help muestra esta lista\n- /new cierra la sesión actual y abre otra\n- /ping muestra el estado de la conexión\n- /pause silencia el canal hasta /resume\n- /resume reabre el canal\n- /send <ruta> envía un archivo local a este chat\n- /model lista los modelos y cambia el de este chat',
@@ -78,6 +80,7 @@ window.__ModuleLoader__.load({
         modelList: '*Modelo:* %active%\n%models%',
         modelChanged: '*Modelo definido:* %model%',
         modelError: 'No pude cambiar: %reason%',
+        turnFailed: 'No pude ejecutar este turno: %reason%',
       },
     };
 
@@ -144,6 +147,10 @@ window.__ModuleLoader__.load({
       messageUnknownCommand: 'Text returned for an unknown command',
       messageSendUsage: 'Text returned by /send without a path',
       messageSendFailed: 'Text returned when a file cannot be sent',
+      messageModelList: 'Text returned by /model with no argument',
+      messageModelChanged: 'Text returned when /model switches the chat',
+      messageModelError: 'Text returned when /model refuses',
+      messageTurnFailed: 'Text sent when a turn cannot start',
       messagesHint: 'Every field accepts the variables listed in the README, written as %name%.',
       modelsTitle: 'Allowed models',
       modelsLoading: 'Reading the model catalog from the host...',
@@ -219,6 +226,10 @@ window.__ModuleLoader__.load({
       messageUnknownCommand: 'Texto devolvido para comando desconhecido',
       messageSendUsage: 'Texto devolvido por /send sem caminho',
       messageSendFailed: 'Texto devolvido quando o envio falha',
+      messageModelList: 'Texto devolvido pelo /model sem argumento',
+      messageModelChanged: 'Texto devolvido quando o /model troca o modelo do chat',
+      messageModelError: 'Texto devolvido quando o /model recusa',
+      messageTurnFailed: 'Texto enviado quando um turno nao inicia',
       messagesHint: 'Todo campo aceita as variaveis listadas no README, escritas como %nome%.',
       modelsTitle: 'Modelos permitidos',
       modelsLoading: 'Lendo o catalogo de modelos do host...',
@@ -294,6 +305,10 @@ window.__ModuleLoader__.load({
       messageUnknownCommand: 'Texto devuelto para un comando desconocido',
       messageSendUsage: 'Texto devuelto por /send sin ruta',
       messageSendFailed: 'Texto devuelto cuando el envío falla',
+      messageModelList: 'Texto devuelto por /model sin argumento',
+      messageModelChanged: 'Texto devuelto cuando /model cambia el chat',
+      messageModelError: 'Texto devuelto cuando /model rechaza',
+      messageTurnFailed: 'Texto enviado cuando un turno no arranca',
       messagesHint: 'Cada campo acepta las variables del README, escritas como %nombre%.',
       modelsTitle: 'Modelos permitidos',
       modelsLoading: 'Leyendo el catálogo de modelos del host...',
@@ -363,6 +378,7 @@ window.__ModuleLoader__.load({
       { key: 'messageModelList', message: 'modelList', path: ['messageModelList'], kind: 'area', label: 'messageModelList', tab: 'messages' },
       { key: 'messageModelChanged', message: 'modelChanged', path: ['messageModelChanged'], kind: 'area', label: 'messageModelChanged', tab: 'messages' },
       { key: 'messageModelError', message: 'modelError', path: ['messageModelError'], kind: 'area', label: 'messageModelError', tab: 'messages' },
+      { key: 'messageTurnFailed', message: 'turnFailed', path: ['messageTurnFailed'], kind: 'area', label: 'messageTurnFailed', tab: 'messages' },
       // Rendered by the model block on the Channel tab, kept here so the change
       // set and the save path cover them like every other field.
       { key: 'defaultModel', path: ['defaultModel'], kind: 'text', label: 'defaultModel', tab: 'channel', hidden: true },

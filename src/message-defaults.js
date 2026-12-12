@@ -35,6 +35,7 @@ const EN = {
   modelList: ['*Model:* %active%', '%models%'].join('\n'),
   modelChanged: '*Model set to:* %model%',
   modelError: 'I could not switch: %reason%',
+  turnFailed: 'I could not run this turn: %reason%',
 };
 
 const PT_BR = {
@@ -60,6 +61,7 @@ const PT_BR = {
   modelList: ['*Modelo:* %active%', '%models%'].join('\n'),
   modelChanged: '*Modelo definido:* %model%',
   modelError: 'Não consegui trocar: %reason%',
+  turnFailed: 'Não consegui rodar este turno: %reason%',
 };
 
 const ES = {
@@ -85,6 +87,7 @@ const ES = {
   modelList: ['*Modelo:* %active%', '%models%'].join('\n'),
   modelChanged: '*Modelo definido:* %model%',
   modelError: 'No pude cambiar: %reason%',
+  turnFailed: 'No pude ejecutar este turno: %reason%',
 };
 
 /** Every default text, keyed by locale. */
