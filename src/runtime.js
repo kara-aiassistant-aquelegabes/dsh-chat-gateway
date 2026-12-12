@@ -196,34 +196,51 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     // Resume first: the session usually exists after a restart. The errors are
     // logged because the previous version swallowed them and then failed on
     // create with "session already exists", which took the whole process down.
-    let handle;
-    let lastError;
-    for (let attempt = 0; attempt < 3 && !handle; attempt += 1) {
+    const CONFLICT = /already owned|already exists/i;
+
+    /** One attempt to open an agent on an exact session id. */
+    async function openAgent(id) {
       try {
-        handle = await ctx.agents.resume({ resumeSessionId: SessionId(sessionId), agentOptions, setup });
+        return await ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
       } catch (error) {
-        lastError = error;
         const message = error instanceof Error ? error.message : String(error);
-        log(`resume ${sessionId} failed (attempt ${attempt + 1}): ${message}`);
-        if (!/while it is live|already exists|not found|no stored/i.test(message)) break;
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        log(`resume ${id} failed: ${message}`);
+        if (CONFLICT.test(message)) throw error;
+      }
+      try {
+        return await ctx.agents.create({ sessionId: SessionId(id), meta, agentOptions, setup });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log(`create ${id} failed: ${message}`);
+        if (CONFLICT.test(message)) {
+          await new Promise((resolve) => setTimeout(resolve, 800));
+          return ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
+        }
+        throw error;
       }
     }
-    if (!handle) {
-      try {
-        handle = await ctx.agents.create({ sessionId: SessionId(sessionId), meta, agentOptions, setup });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        log(`create ${sessionId} failed: ${message}`);
-        if (/already exists/.test(message)) {
-          // A concurrent delivery or a half-torn session: one more resume after
-          // the loser of the race has finished releases it.
-          await new Promise((resolve) => setTimeout(resolve, 800));
-          handle = await ctx.agents.resume({ resumeSessionId: SessionId(sessionId), agentOptions, setup });
-        } else {
-          throw error;
+
+    let handle;
+    try {
+      handle = await openAgent(sessionId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!CONFLICT.test(message)) throw error;
+      // The stored session is stuck: a write handle nobody released, usually
+      // after a crash mid-turn. It cannot be reopened in this process, so the
+      // chat continues on a fresh one instead of refusing every message.
+      for (let attempt = 2; attempt <= 4 && !handle; attempt += 1) {
+        const fallbackId = `${sessionId}#${attempt}`;
+        try {
+          handle = await openAgent(fallbackId);
+          log(`session ${sessionId} is stuck (${message}); continuing on ${fallbackId}`);
+        } catch (next) {
+          const reason = next instanceof Error ? next.message : String(next);
+          log(`fallback ${fallbackId} failed: ${reason}`);
+          if (!CONFLICT.test(reason)) throw next;
         }
       }
+      if (!handle) throw error;
     }
 
     // The session publishes into the context that owns the agent. Subscribing

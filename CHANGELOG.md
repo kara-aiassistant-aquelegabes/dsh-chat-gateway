@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.29 — 2026-12-12
+
+- A chat whose stored session is stuck now keeps working. The failure was
+  `session "..." is already owned by an active write handle`: a claim that
+  nobody released, usually left by a failed create, and no resume can reopen it
+  in that process. Instead of refusing every message, the runtime moves that chat
+  to a fresh session id (`...#2`, `...#3`) after logging the original error, and
+  the reply routing stays bound to the original chat.
+- The resume and create errors are logged once each, with the real message, and
+  the conflict path retries a resume before giving up on the id.
+
 ## 0.1.28 — 2026-12-12
 
 - The Messages tab now carries a section listing every placeholder a reply may
