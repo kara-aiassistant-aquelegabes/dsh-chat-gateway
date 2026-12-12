@@ -140,10 +140,11 @@ test('the page is split into tabs and opens on the channel one', () => {
     assert.match(text, new RegExp(tab), tab);
   }
   assert.match(text, /tablist/);
-  // The channel tab is open, so its fields are rendered and the others are not.
-  assert.match(text, /pairingPhone/);
-  assert.doesNotMatch(text, /routesText/);
-  assert.doesNotMatch(text, /messagePing/);
+  // The channel tab is open, so its controls are rendered and the others are
+  // not. The draft prop carries every key, so match the control ids instead.
+  assert.match(text, /chat-gateway-pairingPhone/);
+  assert.doesNotMatch(text, /chat-gateway-routesText/);
+  assert.doesNotMatch(text, /chat-gateway-messagePing/);
 
   // Exactly one tab carries the selected marker. A border-based indicator used
   // to leak the marker onto every tab, so the rule is asserted, not assumed.

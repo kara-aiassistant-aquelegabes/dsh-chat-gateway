@@ -584,8 +584,16 @@ window.__ModuleLoader__.load({
        * Model policy for the channel: the default a chat runs and the list the
        * gateway may use. The catalog comes from the host through this bundle's
        * own JSON route, because the browser cannot read the llm service.
+       *
+       * This must be a real component, not a helper called during the page
+       * render: its `useState`/`useEffect` belong to the tab that mounts it, and
+       * calling it as a plain function changed the hook count when the tab
+       * changed, which blanked the whole page.
        */
-      function modelsBlock() {
+      function ModelsBlock(props) {
+        // Names mirror the page helpers the block uses; the props carry the
+        // parent's values and setters for this render.
+        const { draft, setDraft, setStatus, editable, tr, control } = props;
         const [catalog, setCatalog] = React.useState(null);
         const [loadError, setLoadError] = React.useState('');
         React.useEffect(() => {
@@ -714,7 +722,9 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { style: styles.panel, role: 'tabpanel' }, ...visibleFields.map(control)),
-        activeTab === 'channel' ? modelsBlock() : null,
+        activeTab === 'channel'
+          ? h(ModelsBlock, { draft, setDraft, setStatus, editable, tr, control })
+          : null,
         activeTab === 'limits' ? h('p', { style: styles.note }, tr('limitsHint')) : null,
         h(
           'div',

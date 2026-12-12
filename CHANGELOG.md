@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.27 — 2026-12-12
+
+- Fixed the page going blank when switching tabs. The model block was a helper
+  called during the page render, so its `useState` and `useEffect` disappeared
+  from the hook order as soon as the tab changed; React refuses that render and
+  unmounts the subtree, which is why every tab vanished. It is now a real
+  component that mounts and unmounts with the Channel tab.
+- The tab test matches control ids instead of the whole render, because the
+  draft prop legitimately carries every configuration key.
+
 ## 0.1.26 — 2026-12-12
 
 - Chat sessions land in their workspace tab. DSH groups the session list by
