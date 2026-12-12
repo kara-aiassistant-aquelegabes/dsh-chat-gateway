@@ -12,6 +12,7 @@ import { anyGroupSenderAllowed, routeForAny } from './config.js';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
+import { renderTemplate } from './messages.js';
 import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
 import { chunkText, maskPhone, plainForChat } from './text.js';
 
@@ -72,50 +73,63 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
 
   async function handleCommand(record, sessionId, command, snapshot) {
     const chatJid = record.chatJid;
+    const messages = snapshot.messages;
+    const base = { session: sessionId, chat: record.chatUser ?? record.chatJid, command: command.verb };
     switch (command.verb) {
       case '/help':
-        await send(chatJid, snapshot.messages.help);
+        await send(chatJid, renderTemplate(messages.help, base));
         return true;
       case '/ping': {
         const status = driver.status();
         const preset = record.group ? snapshot.group.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
-        const own = status.ownUser ? maskPhone(status.ownUser) : 'desconhecido';
         await send(
           chatJid,
-          [`Conectado: ${status.connected ? 'sim' : 'não'}`, `Número: ${own}`, `Preset: ${preset || 'não definido'}`].join('\n'),
+          renderTemplate(messages.ping, {
+            ...base,
+            connected_status: status.connected ? 'sim' : 'não',
+            owned_number: status.ownUser ? maskPhone(status.ownUser) : 'desconhecido',
+            preset: preset || 'não definido',
+          }),
         );
         return true;
       }
       case '/new': {
         const destroyed = await runtime.destroyAgent(sessionId);
-        await send(chatJid, destroyed ? 'Sessão encerrada. A próxima mensagem abre outra.' : 'Não havia sessão para encerrar.');
+        await send(chatJid, renderTemplate(destroyed ? messages.sessionReset : messages.sessionNone, base));
         return true;
       }
       case '/pause':
         setPaused(stateFile(), true);
-        await send(chatJid, snapshot.messages.paused);
+        await send(chatJid, renderTemplate(messages.paused, base));
         return true;
       case '/resume':
         setPaused(stateFile(), false);
         pausedNotice.clear();
-        await send(chatJid, 'Canal reaberto.');
+        await send(chatJid, renderTemplate(messages.resumed, base));
         return true;
       case '/send': {
         const target = command.argument.trim();
         if (!target) {
-          await send(chatJid, 'Uso: /send <caminho absoluto>');
+          await send(chatJid, renderTemplate(messages.sendUsage, base));
           return true;
         }
         try {
           await driver.sendFile(chatJid, target);
           log(`file ${target} sent to ${chatJid}`);
         } catch (error) {
-          await send(chatJid, `Falha ao enviar: ${error instanceof Error ? error.message : String(error)}`);
+          await send(
+            chatJid,
+            renderTemplate(messages.sendFailed, {
+              ...base,
+              path: target,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
         }
         return true;
       }
       default:
-        await send(chatJid, 'Comando desconhecido. Use /help.');
+        await send(chatJid, renderTemplate(messages.unknownCommand, base));
         return true;
     }
   }
@@ -147,7 +161,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     if (isPaused(stateFile())) {
       if (!record.group && !pausedNotice.has(canonicalUser)) {
         pausedNotice.add(canonicalUser);
-        await send(record.chatJid, snapshot.messages.paused);
+        await send(record.chatJid, renderTemplate(snapshot.messages.paused, { session: sessionId, chat: canonicalUser }));
       }
       log(`${kind} ${record.chatJid} ignored: channel paused`);
       return;
@@ -170,7 +184,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
 
     if (decision.action === 'refuse') {
       log(`${kind} ${record.chatUser} refused: ${decision.reason}`);
-      await send(record.chatJid, snapshot.messages.refusal);
+      await send(record.chatJid, renderTemplate(snapshot.messages.refusal, { chat: record.senderUser }));
       return;
     }
     if (decision.action === 'leave') {

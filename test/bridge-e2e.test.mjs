@@ -338,3 +338,24 @@ t('strangers set to ignore keeps the chat silent', async () => {
     h.cleanup();
   }
 });
+
+t('the ping template fills the variables and masks the number', async () => {
+  const h = harness({ messagePing: 'st=%connected_status% n=%owned_number% p=%preset%' });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, '/ping'));
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.sent[0].text, 'st=sim n=*********6666 p=alpha');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('an unknown command renders its own template', async () => {
+  const h = harness({ messageUnknownCommand: 'não conheço %command%, use /help' });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, '/xpto agora'));
+    assert.equal(h.sent[0].text, 'não conheço /xpto, use /help');
+  } finally {
+    h.cleanup();
+  }
+});

@@ -59,6 +59,36 @@ A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
 punctuation, or a full JID (`5511999999999@s.whatsapp.net`). A group JID looks
 like `120363000000000000@g.us`.
 
+## Canned replies and variables
+
+Every reply the plugin sends on its own is a field on the page, and any of them
+may use `%name%` variables. An unknown placeholder is left as written, so a typo
+shows up in the chat instead of disappearing.
+
+| Field | Sent when | Variables |
+|---|---|---|
+| `messageHelp` | `/help` | `%session%`, `%chat%` |
+| `messagePing` | `/ping` | `%connected_status%`, `%owned_number%`, `%preset%`, `%chat%` |
+| `messageRefusal` | an unauthorized number writes, with `strangers: refuse` | `%chat%` |
+| `messagePaused` | anything arrives while paused | `%session%`, `%chat%` |
+| `messageResumed` | `/resume` | `%session%`, `%chat%` |
+| `messageSessionReset` | `/new` with a live session | `%session%` |
+| `messageSessionNone` | `/new` with no session | `%session%` |
+| `messageUnknownCommand` | an unknown command | `%command%` |
+| `messageSendUsage` | `/send` without a path | `%session%` |
+| `messageSendFailed` | a file could not be sent | `%error%`, `%path%` |
+
+`%owned_number%` is always masked to the last four digits, whatever the template
+says, so a reply cannot leak the channel's own number.
+
+The default `/ping` body is:
+
+```
+Conectado: %connected_status%
+Número: %owned_number%
+Preset: %preset%
+```
+
 ## Group modes
 
 - `mention` answers only when the bot is mentioned, replied to, or addressed as

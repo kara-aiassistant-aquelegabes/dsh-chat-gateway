@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.12 — 2026-12-12
+
+- Every canned reply is a configurable template: `messageHelp`, `messagePing`,
+  `messageRefusal`, `messagePaused`, `messageResumed`, `messageSessionReset`,
+  `messageSessionNone`, `messageUnknownCommand`, `messageSendUsage` and
+  `messageSendFailed`. Each default reproduces the text this plugin used to
+  hardcode, so an untouched install behaves the same.
+- Templates take `%name%` variables: `%connected_status%`, `%owned_number%`,
+  `%preset%`, `%session%`, `%chat%`, `%path%`, `%error%`, `%command%` and
+  `%count%`. An unknown placeholder stays literal instead of vanishing, so a
+  typo is visible in the chat.
+- `%owned_number%` is always masked to its last four digits.
+- The default `/ping` body is now a template with the three variables.
+- Seven tests for the renderer and two integration cases for the rendered
+  `/ping` and unknown-command replies.
+- 81 tests total.
+
 ## 0.1.11 — 2026-12-12
 
 - The canned replies are configurable on the page: `messageRefusal` (what an

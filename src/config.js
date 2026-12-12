@@ -25,11 +25,36 @@ export const DEFAULT_HELP = [
   '/send <caminho> envia um arquivo local para este chat',
 ].join('\n');
 
+/** Default `/ping` reply; the variables are filled by the bridge. */
+export const DEFAULT_PING = [
+  'Conectado: %connected_status%',
+  'Número: %owned_number%',
+  'Preset: %preset%',
+].join('\n');
+
 /** Default refusal line for an unauthorized sender. */
 export const DEFAULT_REFUSAL = 'Número não autorizado neste canal.';
 
 /** Default line while the channel is paused. */
 export const DEFAULT_PAUSED = 'Canal pausado. Use /resume para reabrir.';
+
+/** Default line after /resume. */
+export const DEFAULT_RESUMED = 'Canal reaberto.';
+
+/** Default line after /new when a session existed. */
+export const DEFAULT_SESSION_RESET = 'Sessão encerrada. A próxima mensagem abre outra.';
+
+/** Default line after /new when there was no session. */
+export const DEFAULT_SESSION_NONE = 'Não havia sessão para encerrar.';
+
+/** Default line for an unknown command. */
+export const DEFAULT_UNKNOWN_COMMAND = 'Comando desconhecido. Use /help.';
+
+/** Default line for /send without a path. */
+export const DEFAULT_SEND_USAGE = 'Uso: /send <caminho absoluto>';
+
+/** Default line when a file could not be sent. */
+export const DEFAULT_SEND_FAILED = 'Falha ao enviar: %error%';
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -155,6 +180,41 @@ export const Config = z.object({
     .string()
     .default(DEFAULT_HELP)
     .description('Text returned by /help.')
+    .volatile(),
+  messagePing: z
+    .string()
+    .default(DEFAULT_PING)
+    .description('Text returned by /ping. Variables: %connected_status%, %owned_number%, %preset%, %chat%.')
+    .volatile(),
+  messageResumed: z
+    .string()
+    .default(DEFAULT_RESUMED)
+    .description('Text returned by /resume.')
+    .volatile(),
+  messageSessionReset: z
+    .string()
+    .default(DEFAULT_SESSION_RESET)
+    .description('Text returned by /new when a session existed.')
+    .volatile(),
+  messageSessionNone: z
+    .string()
+    .default(DEFAULT_SESSION_NONE)
+    .description('Text returned by /new when there was no session.')
+    .volatile(),
+  messageUnknownCommand: z
+    .string()
+    .default(DEFAULT_UNKNOWN_COMMAND)
+    .description('Text returned for an unknown command. Variables: %command%.')
+    .volatile(),
+  messageSendUsage: z
+    .string()
+    .default(DEFAULT_SEND_USAGE)
+    .description('Text returned by /send without a path.')
+    .volatile(),
+  messageSendFailed: z
+    .string()
+    .default(DEFAULT_SEND_FAILED)
+    .description('Text returned when a file cannot be sent. Variables: %error%, %path%.')
     .volatile(),
 });
 
@@ -374,6 +434,13 @@ export function resolveConfig(raw = {}) {
       refusal: String(field('messageRefusal', DEFAULT_REFUSAL)),
       paused: String(field('messagePaused', DEFAULT_PAUSED)),
       help: String(field('messageHelp', DEFAULT_HELP)),
+      ping: String(field('messagePing', DEFAULT_PING)),
+      resumed: String(field('messageResumed', DEFAULT_RESUMED)),
+      sessionReset: String(field('messageSessionReset', DEFAULT_SESSION_RESET)),
+      sessionNone: String(field('messageSessionNone', DEFAULT_SESSION_NONE)),
+      unknownCommand: String(field('messageUnknownCommand', DEFAULT_UNKNOWN_COMMAND)),
+      sendUsage: String(field('messageSendUsage', DEFAULT_SEND_USAGE)),
+      sendFailed: String(field('messageSendFailed', DEFAULT_SEND_FAILED)),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),
