@@ -12,6 +12,7 @@
 
 import z from '@deepseek-ai/schemastery';
 import { MESSAGES_BY_LOCALE, effectiveMessage, normalizeLocale } from './message-defaults.js';
+import { parseModel, parseModelList } from './models.js';
 
 const CLOCK = /^([01]?\d|2[0-4]):([0-5]\d)$/;
 
@@ -28,6 +29,9 @@ export const DEFAULT_SESSION_NONE = PT_BR_DEFAULTS.sessionNone;
 export const DEFAULT_UNKNOWN_COMMAND = PT_BR_DEFAULTS.unknownCommand;
 export const DEFAULT_SEND_USAGE = PT_BR_DEFAULTS.sendUsage;
 export const DEFAULT_SEND_FAILED = PT_BR_DEFAULTS.sendFailed;
+export const DEFAULT_MODEL_LIST = PT_BR_DEFAULTS.modelList;
+export const DEFAULT_MODEL_CHANGED = PT_BR_DEFAULTS.modelChanged;
+export const DEFAULT_MODEL_ERROR = PT_BR_DEFAULTS.modelError;
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -198,6 +202,31 @@ export const Config = z.object({
     .string()
     .default(DEFAULT_SEND_FAILED)
     .description('Text returned when a file cannot be sent. Variables: %error%, %path%.')
+    .volatile(),
+  messageModelList: z
+    .string()
+    .default(DEFAULT_MODEL_LIST)
+    .description('Text returned by /model without an argument. Variables: %active%, %models%.')
+    .volatile(),
+  messageModelChanged: z
+    .string()
+    .default(DEFAULT_MODEL_CHANGED)
+    .description('Text returned when /model switches the chat. Variable: %model%.')
+    .volatile(),
+  messageModelError: z
+    .string()
+    .default(DEFAULT_MODEL_ERROR)
+    .description('Text returned when /model refuses the request. Variable: %reason%.')
+    .volatile(),
+  defaultModel: z
+    .string()
+    .default('')
+    .description('Model every chat runs unless /model changes it, as provider/model. Empty uses the DSH default.')
+    .volatile(),
+  allowedModelsText: z
+    .string()
+    .default('')
+    .description('Models the gateway may use, one provider/model per line. Empty allows every model.')
     .volatile(),
 });
 
@@ -490,6 +519,10 @@ export function resolveConfig(raw = {}) {
   // The locale decides which default a reply still using its default follows.
   const locale = normalizeLocale(field('locale', 'en'));
 
+  // Model policy: the allow list filters, and the default is a preference.
+  const allowedModels = parseModelList(field('allowedModelsText', ''));
+  const defaultModel = parseModel(field('defaultModel', ''));
+
   return {
     enabled: Boolean(field('enabled', false)),
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
@@ -499,6 +532,8 @@ export function resolveConfig(raw = {}) {
     defaultDmPreset: String(field('defaultDmPreset', '')).trim(),
     strangers: field('strangers', 'refuse') === 'ignore' ? 'ignore' : 'refuse',
     locale,
+    allowedModels,
+    defaultModel,
     messages: {
       refusal: effectiveMessage('refusal', field('messageRefusal', ''), locale),
       paused: effectiveMessage('paused', field('messagePaused', ''), locale),
@@ -510,6 +545,9 @@ export function resolveConfig(raw = {}) {
       unknownCommand: effectiveMessage('unknownCommand', field('messageUnknownCommand', ''), locale),
       sendUsage: effectiveMessage('sendUsage', field('messageSendUsage', ''), locale),
       sendFailed: effectiveMessage('sendFailed', field('messageSendFailed', ''), locale),
+      modelList: effectiveMessage('modelList', field('messageModelList', ''), locale),
+      modelChanged: effectiveMessage('modelChanged', field('messageModelChanged', ''), locale),
+      modelError: effectiveMessage('modelError', field('messageModelError', ''), locale),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),

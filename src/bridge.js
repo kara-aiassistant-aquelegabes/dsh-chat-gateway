@@ -13,6 +13,7 @@ import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
 import { renderTemplate } from './messages.js';
+import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
 import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
 import { chunkText, maskPhone, plainForChat } from './text.js';
 
@@ -40,6 +41,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const history = new Map();
   const leftGroups = new Set();
   const pausedNotice = new Set();
+  /** Per-chat model chosen with `/model`, keyed by the canonical chat user. */
+  const modelOverrides = new Map();
 
   /** State file follows the credential directory, so it moves with it. */
   const stateFile = () => join(dirname(getSnapshot().authDir), 'state.json');
@@ -92,6 +95,38 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
             preset: preset || 'não definido',
           }),
         );
+        return true;
+      }
+      case '/model': {
+        const argument = command.argument.trim();
+        const allowed = snapshot.allowedModels ?? [];
+        let options = allowed;
+        if (options.length === 0) {
+          const catalog = (await runtime.listModels?.()) ?? [];
+          options = catalog.flatMap((entry) => entry.models.map((id) => `${entry.provider}/${id}`));
+        }
+        const active =
+          formatModel(modelOverrides.get(record.chatUser)) || formatModel(snapshot.defaultModel) || 'host default';
+        if (!argument) {
+          const body = options.length > 0 ? options.map((id, index) => `${index + 1}. ${id}`).join('\n') : '(no model catalog available)';
+          await send(chatJid, renderTemplate(messages.modelList, { ...base, active, models: body }));
+          return true;
+        }
+        const choice = chooseModel(argument, options);
+        if (choice && choice.kind === 'error') {
+          await send(chatJid, renderTemplate(messages.modelError, { ...base, reason: choice.reason }));
+          return true;
+        }
+        if (choice && choice.kind === 'set') {
+          modelOverrides.set(record.chatUser, choice.selection);
+          // The agent is bound to a model at creation, so it has to be rebuilt.
+          await runtime.destroyAgent(sessionId);
+          await send(chatJid, renderTemplate(messages.modelChanged, { ...base, model: formatModel(choice.selection) }));
+          return true;
+        }
+        modelOverrides.delete(record.chatUser);
+        await runtime.destroyAgent(sessionId);
+        await send(chatJid, renderTemplate(messages.modelChanged, { ...base, model: 'host default' }));
         return true;
       }
       case '/new': {
@@ -221,14 +256,20 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         return driver.sendReaction(target.jid, target.key, emoji);
       },
     };
-    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks });
+    const selection = resolveModel({
+      override: modelOverrides.get(canonicalUser) ?? null,
+      configured: snapshot.defaultModel ?? null,
+      allowed: snapshot.allowedModels ?? [],
+      hostDefault: runtime.hostDefault?.() ?? null,
+    });
+    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection });
 
     const context = record.group ? groupContext(canonicalUser, snapshot.group.contextMessages) : '';
     const body = `${context}${record.text}`.trim() || record.text;
     const message = await runtime.buildUserMessage(body, record.media);
     agent.followup(message);
     if (record.group) remember(canonicalUser, record.senderUser, record.text, snapshot.group.contextMessages);
-    log(`${kind} turn started: session=${sessionId} preset=${decision.preset}`);
+    log(`${kind} turn started: session=${sessionId} preset=${decision.preset} model=${formatModel(selection) || 'host default'}`);
   }
 
   function wire() {

@@ -210,3 +210,17 @@ test('an unknown locale falls back to Portuguese Brazil', () => {
   assert.equal(resolveConfig({ routes: [], locale: 'en-US' }).locale, 'en');
   assert.equal(resolveConfig({ routes: [], locale: 'es-MX' }).locale, 'es');
 });
+
+test('the model policy reaches the snapshot', () => {
+  const snapshot = resolveConfig({
+    routes: [],
+    defaultModel: 'prov-1/model-a',
+    allowedModelsText: 'prov-1/model-a\nprov-1/model-b\n',
+  });
+  assert.deepEqual(snapshot.allowedModels, ['prov-1/model-a', 'prov-1/model-b']);
+  assert.deepEqual(snapshot.defaultModel, { provider: 'prov-1', model: 'model-a' });
+
+  const empty = resolveConfig({ routes: [] });
+  assert.deepEqual(empty.allowedModels, []);
+  assert.equal(empty.defaultModel, null);
+});

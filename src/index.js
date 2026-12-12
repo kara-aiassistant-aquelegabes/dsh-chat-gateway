@@ -14,6 +14,7 @@ import { createBridge } from './bridge.js';
 import { Config, resolveConfig } from './config.js';
 import { createWhatsAppDriver } from './drivers/whatsapp.js';
 import { planTransition } from './lifecycle.js';
+import { formatModel } from './models.js';
 import { createRuntime } from './runtime.js';
 import { clearAuthInvalid, isAuthInvalid, markAuthInvalid, markPairingStarted } from './state.js';
 
@@ -25,6 +26,9 @@ export const inject = ['agents'];
 export { Config };
 
 const RECONCILE_MS = 2000;
+
+/** Same-origin JSON route the configuration page reads the model catalog from. */
+const MODELS_ROUTE = '/kara-chat-gateway/models';
 
 /**
  * Process-scope channel holder. It outlives one plugin instance because a
@@ -206,6 +210,52 @@ export function apply(ctx, rawConfig = {}) {
       HOLDER.timer = null;
     }
   });
+
+  // The page cannot read the llm service, so it asks this bundle's own route.
+  // The payload is read-only: no writes, and only the catalog plus the policy.
+  const webServer = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
+  if (webServer?.register) {
+    const handler = async (req, res) => {
+      const origin = req.headers?.origin;
+      const host = req.headers?.host;
+      if (origin && host) {
+        let sameOrigin = false;
+        try {
+          sameOrigin = new URL(origin).host === host;
+        } catch {
+          sameOrigin = false;
+        }
+        if (!sameOrigin) {
+          res.statusCode = 403;
+          res.end(JSON.stringify({ error: 'cross-origin request refused' }));
+          return;
+        }
+      }
+      if (req.method !== 'GET') {
+        res.statusCode = 405;
+        res.end(JSON.stringify({ error: 'read-only route' }));
+        return;
+      }
+      const snapshot = getSnapshot();
+      let providers = [];
+      try {
+        providers = await HOLDER.runtime.listModels();
+      } catch (error) {
+        log(`model catalog failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      const body = JSON.stringify({
+        providers,
+        defaultModel: snapshot.defaultModel ? formatModel(snapshot.defaultModel) : '',
+        allowedModels: snapshot.allowedModels,
+        hostDefault: formatModel(HOLDER.runtime.hostDefault?.() ?? null),
+      });
+      res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.setHeader('cache-control', 'no-store');
+      res.statusCode = 200;
+      res.end(body);
+    };
+    ctx.effect(() => webServer.register({ kind: 'prefix', path: MODELS_ROUTE, handler }), 'kara-chat-gateway: models route');
+  }
 
   log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');
   return { enabled: initial.enabled, authDir: initial.authDir, status: () => HOLDER.driver?.status() ?? null };

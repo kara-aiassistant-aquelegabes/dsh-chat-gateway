@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
      */
     const MESSAGE_DEFAULTS = {
       en: {
-        help: '*Channel commands*\n- /help shows this list\n- /new closes the current session and opens another\n- /ping shows the connection state\n- /pause mutes the channel until /resume\n- /resume reopens the channel\n- /send <path> sends a local file to this chat',
+        help: '*Channel commands*\n- /help shows this list\n- /new closes the current session and opens another\n- /ping shows the connection state\n- /pause mutes the channel until /resume\n- /resume reopens the channel\n- /send <path> sends a local file to this chat\n- /model lists the models and switches this chat',
         ping: '*Connected:* %connected_status%\n*Number:* %owned_number%\n*Preset:* %preset%',
         refusal: 'This number is not authorized on this channel.',
         paused: 'Channel paused. Use /resume to reopen.',
@@ -45,9 +45,12 @@ window.__ModuleLoader__.load({
         unknownCommand: 'Unknown command. Use /help.',
         sendUsage: 'Usage: /send <absolute path>',
         sendFailed: '*Send failed:* %error%',
+        modelList: '*Model:* %active%\n%models%',
+        modelChanged: '*Model set to:* %model%',
+        modelError: 'I could not switch: %reason%',
       },
       'pt-BR': {
-        help: '*Comandos do canal*\n- /help mostra esta lista\n- /new encerra a sessão atual e abre outra\n- /ping mostra o estado da conexão\n- /pause cala o canal até /resume\n- /resume reabre o canal\n- /send <caminho> envia um arquivo local para este chat',
+        help: '*Comandos do canal*\n- /help mostra esta lista\n- /new encerra a sessão atual e abre outra\n- /ping mostra o estado da conexão\n- /pause cala o canal até /resume\n- /resume reabre o canal\n- /send <caminho> envia um arquivo local para este chat\n- /model lista os modelos e troca o deste chat',
         ping: '*Conectado:* %connected_status%\n*Número:* %owned_number%\n*Preset:* %preset%',
         refusal: 'Número não autorizado neste canal.',
         paused: 'Canal pausado. Use /resume para reabrir.',
@@ -57,9 +60,12 @@ window.__ModuleLoader__.load({
         unknownCommand: 'Comando desconhecido. Use /help.',
         sendUsage: 'Uso: /send <caminho absoluto>',
         sendFailed: '*Falha ao enviar:* %error%',
+        modelList: '*Modelo:* %active%\n%models%',
+        modelChanged: '*Modelo definido:* %model%',
+        modelError: 'Não consegui trocar: %reason%',
       },
       es: {
-        help: '*Comandos del canal*\n- /help muestra esta lista\n- /new cierra la sesión actual y abre otra\n- /ping muestra el estado de la conexión\n- /pause silencia el canal hasta /resume\n- /resume reabre el canal\n- /send <ruta> envía un archivo local a este chat',
+        help: '*Comandos del canal*\n- /help muestra esta lista\n- /new cierra la sesión actual y abre otra\n- /ping muestra el estado de la conexión\n- /pause silencia el canal hasta /resume\n- /resume reabre el canal\n- /send <ruta> envía un archivo local a este chat\n- /model lista los modelos y cambia el de este chat',
         ping: '*Conectado:* %connected_status%\n*Número:* %owned_number%\n*Preset:* %preset%',
         refusal: 'Número no autorizado en este canal.',
         paused: 'Canal en pausa. Usa /resume para reabrir.',
@@ -69,6 +75,9 @@ window.__ModuleLoader__.load({
         unknownCommand: 'Comando desconocido. Usa /help.',
         sendUsage: 'Uso: /send <ruta absoluta>',
         sendFailed: '*Error al enviar:* %error%',
+        modelList: '*Modelo:* %active%\n%models%',
+        modelChanged: '*Modelo definido:* %model%',
+        modelError: 'No pude cambiar: %reason%',
       },
     };
 
@@ -136,6 +145,13 @@ window.__ModuleLoader__.load({
       messageSendUsage: 'Text returned by /send without a path',
       messageSendFailed: 'Text returned when a file cannot be sent',
       messagesHint: 'Every field accepts the variables listed in the README, written as %name%.',
+      modelsTitle: 'Allowed models',
+      modelsLoading: 'Reading the model catalog from the host...',
+      modelsUnavailable: 'The model catalog is not available; type the ids instead.',
+      modelsAllAllowed: 'Nothing ticked means every model is allowed.',
+      modelsSomeAllowed: 'Only the ticked models can be used, and /model lists them.',
+      defaultModel: 'Model a chat runs by default (provider/model, empty uses the DSH default)',
+      allowedModels: 'Models the gateway may use, one provider/model per line',
       save: 'Save',
       saving: 'Saving...',
       saved: 'Saved',
@@ -204,6 +220,13 @@ window.__ModuleLoader__.load({
       messageSendUsage: 'Texto devolvido por /send sem caminho',
       messageSendFailed: 'Texto devolvido quando o envio falha',
       messagesHint: 'Todo campo aceita as variaveis listadas no README, escritas como %nome%.',
+      modelsTitle: 'Modelos permitidos',
+      modelsLoading: 'Lendo o catalogo de modelos do host...',
+      modelsUnavailable: 'O catalogo de modelos nao esta disponivel; digite os ids.',
+      modelsAllAllowed: 'Nada marcado significa que todo modelo e permitido.',
+      modelsSomeAllowed: 'So os modelos marcados podem ser usados, e o /model lista esses.',
+      defaultModel: 'Modelo padrao dos chats (provider/modelo, vazio usa o padrao do DSH)',
+      allowedModels: 'Modelos que o gateway pode usar, um provider/modelo por linha',
       save: 'Salvar',
       saving: 'Salvando...',
       saved: 'Salvo',
@@ -272,6 +295,13 @@ window.__ModuleLoader__.load({
       messageSendUsage: 'Texto devuelto por /send sin ruta',
       messageSendFailed: 'Texto devuelto cuando el envío falla',
       messagesHint: 'Cada campo acepta las variables del README, escritas como %nombre%.',
+      modelsTitle: 'Modelos permitidos',
+      modelsLoading: 'Leyendo el catálogo de modelos del host...',
+      modelsUnavailable: 'El catálogo de modelos no está disponible; escribe los ids.',
+      modelsAllAllowed: 'Nada marcado significa que todo modelo está permitido.',
+      modelsSomeAllowed: 'Solo los modelos marcados pueden usarse, y /model los lista.',
+      defaultModel: 'Modelo por defecto de los chats (provider/modelo, vacío usa el de DSH)',
+      allowedModels: 'Modelos que el gateway puede usar, uno provider/modelo por línea',
       save: 'Guardar',
       saving: 'Guardando...',
       saved: 'Guardado',
@@ -330,6 +360,13 @@ window.__ModuleLoader__.load({
       { key: 'messageUnknownCommand', message: 'unknownCommand', path: ['messageUnknownCommand'], kind: 'area', label: 'messageUnknownCommand', tab: 'messages' },
       { key: 'messageSendUsage', message: 'sendUsage', path: ['messageSendUsage'], kind: 'area', label: 'messageSendUsage', tab: 'messages' },
       { key: 'messageSendFailed', message: 'sendFailed', path: ['messageSendFailed'], kind: 'area', label: 'messageSendFailed', tab: 'messages' },
+      { key: 'messageModelList', message: 'modelList', path: ['messageModelList'], kind: 'area', label: 'messageModelList', tab: 'messages' },
+      { key: 'messageModelChanged', message: 'modelChanged', path: ['messageModelChanged'], kind: 'area', label: 'messageModelChanged', tab: 'messages' },
+      { key: 'messageModelError', message: 'modelError', path: ['messageModelError'], kind: 'area', label: 'messageModelError', tab: 'messages' },
+      // Rendered by the model block on the Channel tab, kept here so the change
+      // set and the save path cover them like every other field.
+      { key: 'defaultModel', path: ['defaultModel'], kind: 'text', label: 'defaultModel', tab: 'channel', hidden: true },
+      { key: 'allowedModelsText', path: ['allowedModelsText'], kind: 'area', label: 'allowedModels', tab: 'channel', hidden: true },
     ];
 
     const styles = {
@@ -350,6 +387,7 @@ window.__ModuleLoader__.load({
       // bordered button; a div has no native chrome to fight.
       tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', paddingBottom: '2px' },
       panel: { display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '6px' },
+      checklist: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto', paddingRight: '4px' },
       tab: {
         font: 'inherit',
         fontSize: '13px',
@@ -518,12 +556,106 @@ window.__ModuleLoader__.load({
         );
       }
 
+      /**
+       * Model policy for the channel: the default a chat runs and the list the
+       * gateway may use. The catalog comes from the host through this bundle's
+       * own JSON route, because the browser cannot read the llm service.
+       */
+      function modelsBlock() {
+        const [catalog, setCatalog] = React.useState(null);
+        const [loadError, setLoadError] = React.useState('');
+        React.useEffect(() => {
+          if (typeof fetch !== 'function' || typeof window === 'undefined') return undefined;
+          let alive = true;
+          fetch('/kara-chat-gateway/models', { headers: { accept: 'application/json' } })
+            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+            .then((data) => {
+              if (alive) setCatalog(Array.isArray(data?.providers) ? data.providers : []);
+            })
+            .catch((error) => {
+              if (alive) setLoadError(error instanceof Error ? error.message : String(error));
+            });
+          return () => {
+            alive = false;
+          };
+        }, []);
+
+        const defaultField = FIELDS.find((field) => field.key === 'defaultModel');
+        const allowedField = FIELDS.find((field) => field.key === 'allowedModelsText');
+        const allowed = String(draft.allowedModelsText || '')
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0);
+
+        if (loadError) {
+          return h(
+            'div',
+            { style: styles.row },
+            h('span', { style: styles.note }, `${tr('modelsUnavailable')} (${loadError})`),
+            control(defaultField),
+            control(allowedField),
+          );
+        }
+        if (catalog === null) return h('p', { style: styles.note }, tr('modelsLoading'));
+
+        const groups = catalog.filter((entry) => entry.models.length > 0);
+        const ids = groups.flatMap((entry) => entry.models.map((model) => `${entry.provider}/${model}`));
+        if (ids.length === 0) {
+          return h(
+            'div',
+            { style: styles.row },
+            h('span', { style: styles.note }, tr('modelsUnavailable')),
+            control(defaultField),
+            control(allowedField),
+          );
+        }
+
+        const toggle = (id) => (event) => {
+          const next = event.target.checked ? [...allowed.filter((entry) => entry !== id), id] : allowed.filter((entry) => entry !== id);
+          setDraft((current) => ({ ...current, allowedModelsText: next.join('\n') }));
+          setStatus('idle');
+        };
+
+        return h(
+          'div',
+          { style: styles.row },
+          h('span', { style: styles.label }, tr('modelsTitle')),
+          h(
+            'span',
+            { style: styles.note },
+            allowed.length === 0 ? tr('modelsAllAllowed') : tr('modelsSomeAllowed'),
+          ),
+          h(
+            'div',
+            { style: styles.checklist },
+            ...groups.flatMap((entry) =>
+              entry.models.map((model) => {
+                const id = `${entry.provider}/${model}`;
+                return h(
+                  'span',
+                  { key: id, style: styles.inline },
+                  h('input', {
+                    id: `model-${id}`,
+                    type: 'checkbox',
+                    checked: allowed.includes(id),
+                    disabled: !editable,
+                    onChange: toggle(id),
+                  }),
+                  h('label', { htmlFor: `model-${id}`, style: styles.label }, id),
+                );
+              }),
+            ),
+          ),
+          control(defaultField),
+        );
+      }
+
       const [activeTab, setActiveTab] = React.useState('channel');
       // The page labels follow the DSH interface language. The `locale` field
       // governs the canned replies only, so a Portuguese interface can drive an
       // English channel and the other way round.
       const tr = t;
-      const visibleFields = FIELDS.filter((field) => field.tab === activeTab);
+      const visibleFields = FIELDS.filter((field) => field.tab === activeTab && field.hidden !== true);
       const tabsWithChanges = TABS.filter((tab) => changes(draft, state).some((op) => (FIELDS.find((field) => field.key === op.path[0]) || {}).tab === tab.id));
 
       return h(
@@ -558,6 +690,7 @@ window.__ModuleLoader__.load({
           ),
         ),
         h('div', { style: styles.panel, role: 'tabpanel' }, ...visibleFields.map(control)),
+        activeTab === 'channel' ? modelsBlock() : null,
         activeTab === 'limits' ? h('p', { style: styles.note }, tr('limitsHint')) : null,
         h(
           'div',

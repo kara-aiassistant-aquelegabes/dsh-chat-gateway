@@ -21,6 +21,7 @@ const EN = {
     '- /pause mutes the channel until /resume',
     '- /resume reopens the channel',
     '- /send <path> sends a local file to this chat',
+    '- /model lists the models and switches this chat',
   ].join('\n'),
   ping: ['*Connected:* %connected_status%', '*Number:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'This number is not authorized on this channel.',
@@ -31,6 +32,9 @@ const EN = {
   unknownCommand: 'Unknown command. Use /help.',
   sendUsage: 'Usage: /send <absolute path>',
   sendFailed: '*Send failed:* %error%',
+  modelList: ['*Model:* %active%', '%models%'].join('\n'),
+  modelChanged: '*Model set to:* %model%',
+  modelError: 'I could not switch: %reason%',
 };
 
 const PT_BR = {
@@ -42,6 +46,7 @@ const PT_BR = {
     '- /pause cala o canal até /resume',
     '- /resume reabre o canal',
     '- /send <caminho> envia um arquivo local para este chat',
+    '- /model lista os modelos e troca o deste chat',
   ].join('\n'),
   ping: ['*Conectado:* %connected_status%', '*Número:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'Número não autorizado neste canal.',
@@ -52,6 +57,9 @@ const PT_BR = {
   unknownCommand: 'Comando desconhecido. Use /help.',
   sendUsage: 'Uso: /send <caminho absoluto>',
   sendFailed: '*Falha ao enviar:* %error%',
+  modelList: ['*Modelo:* %active%', '%models%'].join('\n'),
+  modelChanged: '*Modelo definido:* %model%',
+  modelError: 'Não consegui trocar: %reason%',
 };
 
 const ES = {
@@ -63,6 +71,7 @@ const ES = {
     '- /pause silencia el canal hasta /resume',
     '- /resume reabre el canal',
     '- /send <ruta> envía un archivo local a este chat',
+    '- /model lista los modelos y cambia el de este chat',
   ].join('\n'),
   ping: ['*Conectado:* %connected_status%', '*Número:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'Número no autorizado en este canal.',
@@ -73,6 +82,9 @@ const ES = {
   unknownCommand: 'Comando desconocido. Usa /help.',
   sendUsage: 'Uso: /send <ruta absoluta>',
   sendFailed: '*Error al enviar:* %error%',
+  modelList: ['*Modelo:* %active%', '%models%'].join('\n'),
+  modelChanged: '*Modelo definido:* %model%',
+  modelError: 'No pude cambiar: %reason%',
 };
 
 /** Every default text, keyed by locale. */

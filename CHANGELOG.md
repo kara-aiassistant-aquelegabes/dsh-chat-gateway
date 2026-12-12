@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.21 — 2026-12-12
+
+- **Model policy.** `defaultModel` picks the model every chat runs, and
+  `allowedModelsText` limits what the gateway may use, one `provider/model` per
+  line. The allow list is a filter, not a preference: a chat can never run a
+  model outside it, and an empty list allows everything. Resolution order is the
+  `/model` choice of that chat, then `defaultModel`, then the DSH default.
+- **`/model` in the chat.** Without an argument it lists the allowed models with
+  the active one on top; `/model 2` picks by index, `/model provider/model` by
+  id, `/model default` clears the choice. The agent is rebuilt on the next
+  message, because a DSH agent is bound to its model when it is created.
+- **Checkboxes on the page.** The Channel tab renders the catalog the host
+  serves as a checkbox list, read from this bundle's own
+  `GET /kara-chat-gateway/models` route; when the route or the `llm` service is
+  unavailable it falls back to typing the ids.
+- Three more configurable replies (`messageModelList`, `messageModelChanged`,
+  `messageModelError`), translated in the three locales.
+- 100 tests, including the model resolution order, the allow-list filter, the
+  index and id selection, and the `/model` round trip against the fake runtime.
+
 ## 0.1.20 — 2026-12-12
 
 - Fixed the reason a normal message got no answer while commands worked: the

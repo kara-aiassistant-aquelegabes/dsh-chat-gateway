@@ -54,10 +54,30 @@ plugin's schema; every field applies live.
 | `quietFrom`, `quietTo`, `quietExceptMentions` | Silence window. |
 | `reactFilterKeywords` | Words that let a message pass the react filter. |
 | `strangers` | `refuse` (reply with the refusal line) or `ignore`. |
+| `defaultModel` | Model a chat runs, as `provider/model`. Empty uses the DSH default. |
+| `allowedModelsText` | Models the gateway may use, one `provider/model` per line. Empty allows every model. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
 punctuation, or a full JID (`5511999999999@s.whatsapp.net`). A group JID looks
 like `120363000000000000@g.us`.
+
+## Models
+
+The channel resolves the model per chat, in this order: the choice made with
+`/model` in that chat, the `defaultModel` field, then the DSH default. The allow
+list is a filter, not a preference: when it is not empty, anything outside it is
+refused and the first allowed model runs instead, so a chat can never use a model
+nobody ticked.
+
+The Channel tab renders the catalog the host serves, as checkboxes. The page
+reads it from this bundle's own `GET /kara-chat-gateway/models`, because the
+browser cannot reach the `llm` service; if that route is unavailable the page
+falls back to typing the ids.
+
+`/model` in a chat lists the allowed models, with the active one in the header.
+`/model 2` picks by the printed index, `/model provider/model` by id, and
+`/model default` clears the choice. The agent is rebuilt on the next message,
+because a DSH agent is bound to its model when it is created.
 
 ## Canned replies and variables
 
@@ -158,7 +178,7 @@ remove the old device in the phone's linked-devices screen.
 
 ## Commands
 
-`/help`, `/new`, `/ping`, `/pause`, `/resume`, `/send <path>`.
+`/help`, `/new`, `/ping`, `/pause`, `/resume`, `/send <path>`, `/model`.
 
 `/pause` is the panic button: it stops every turn until `/resume`, and the
 state survives a restart.

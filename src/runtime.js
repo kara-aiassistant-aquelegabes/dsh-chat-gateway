@@ -86,23 +86,53 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
 
   const get = (name) => (typeof ctx.get === 'function' ? ctx.get(name) : undefined);
 
-  function resolveModelSelection() {
+  /** What the host would use with no plugin policy at all. */
+  function hostDefault() {
     if (model?.provider && model?.model) return { provider: model.provider, model: model.model };
     const fallback = get('agentDefaultModel');
     const selection = fallback?.currentSelection?.();
-    return selection ?? undefined;
+    return selection ? { provider: selection.provider, model: selection.model } : null;
   }
 
-  async function ensureAgent(sessionId, { preset, label, kind, hooks }) {
+  /**
+   * The models the host serves, grouped by provider. Empty when the `llm`
+   * service is unavailable, and the page falls back to a text field then.
+   */
+  async function listModels() {
+    const llm = get('llm');
+    if (!llm?.listProviders || !llm?.listModels) return [];
+    const providers = llm.listProviders() ?? [];
+    const catalog = [];
+    for (const entry of providers) {
+      const provider = typeof entry === 'string' ? entry : entry?.provider ?? entry?.id;
+      if (!provider) continue;
+      let models = [];
+      try {
+        models = (await llm.listModels(provider)) ?? [];
+      } catch (error) {
+        log(`listing models for ${provider} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      catalog.push({
+        provider: String(provider),
+        models: models
+          .map((item) => (typeof item === 'string' ? item : item?.id ?? item?.model))
+          .filter((id) => typeof id === 'string' && id.length > 0)
+          .map(String),
+      });
+    }
+    return catalog;
+  }
+
+  async function ensureAgent(sessionId, { preset, label, kind, hooks, selection: wanted }) {
     const existing = live.get(sessionId);
     if (existing) {
       existing.hooks = hooks;
       return existing;
     }
 
-    const selection = resolveModelSelection();
-    const agentOptions = selection === undefined ? undefined : { provider: selection.provider, model: selection.model };
-    selectionRef.current = selection;
+    const selection = wanted?.provider && wanted?.model ? { provider: wanted.provider, model: wanted.model } : hostDefault();
+    const agentOptions = selection ? { provider: selection.provider, model: selection.model } : undefined;
+    selectionRef.current = selection ?? undefined;
     selectionRef.assembled = undefined;
 
     const setup = async (agentCtx) => {
@@ -114,7 +144,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
           log(`preset "${preset}" could not be mounted: ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      if (selection !== undefined) installModelSelection(agentCtx, selectionRef);
+      if (selection) installModelSelection(agentCtx, selectionRef);
 
       const prompt = agentCtx.get?.('systemPrompt');
       if (prompt?.section) {
@@ -229,5 +259,5 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log }) 
     return () => listeners.delete(callback);
   }
 
-  return { ensureAgent, destroyAgent, buildUserMessage, onSessionEvent, live };
+  return { ensureAgent, destroyAgent, buildUserMessage, onSessionEvent, live, hostDefault, listModels };
 }

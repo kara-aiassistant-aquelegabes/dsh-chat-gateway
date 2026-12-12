@@ -362,3 +362,33 @@ t('an unknown command renders its own template', async () => {
     h.cleanup();
   }
 });
+
+t('/model lists the allowed models and switches this chat', async () => {
+  const h = harness({ allowedModelsText: 'prov-1/model-a\nprov-1/model-b' });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, '/model'));
+    assert.match(h.sent[0].text, /1\. prov-1\/model-a/);
+    assert.match(h.sent[0].text, /2\. prov-1\/model-b/);
+
+    await h.bridge.handleInbound(dm(AUTH, '/model 2'));
+    assert.match(h.sent[1].text, /prov-1\/model-b/);
+
+    // The agent is bound to a model at creation, so the next message rebuilds it.
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const last = h.created.at(-1);
+    assert.deepEqual(last.agentOptions, { provider: 'prov-1', model: 'model-b' });
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/model refuses a model outside the allowed list', async () => {
+  const h = harness({ allowedModelsText: 'prov-1/model-a' });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, '/model prov-9/outro'));
+    assert.match(h.sent[0].text, /not in the allowed list|trocar/i);
+    assert.equal(h.created.length, 0, 'no agent is rebuilt on a refusal');
+  } finally {
+    h.cleanup();
+  }
+});
