@@ -1,10 +1,11 @@
 /**
  * kara-chat-gateway: an in-process WhatsApp channel for DSH.
  *
- * The plugin keeps one Baileys socket alive for the whole process, resolves
- * the current configuration on every inbound message (the form fields are
- * volatile, so the host applies edits without remounting the plugin), and
- * drives one agent per chat session with the preset the route assigns.
+ * One Baileys socket lives for the whole process. The form fields are volatile,
+ * so the host applies edits without remounting the plugin: this module
+ * reconciles the live configuration every couple of seconds and starts, stops
+ * or re-pairs the driver accordingly. A change of channel state therefore never
+ * needs a restart.
  */
 
 import { mkdirSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { createBridge } from './bridge.js';
 import { Config, resolveConfig } from './config.js';
 import { createWhatsAppDriver } from './drivers/whatsapp.js';
+import { planTransition } from './lifecycle.js';
 import { createRuntime } from './runtime.js';
 import { clearAuthInvalid, isAuthInvalid, markAuthInvalid, markPairingStarted } from './state.js';
 
@@ -22,24 +24,119 @@ export const inject = ['agents'];
 
 export { Config };
 
+const RECONCILE_MS = 2000;
+
 /**
- * Live drivers are process scope on purpose: a config edit must not drop the
- * WhatsApp socket, so the registry outlives one plugin instance and a fresh
- * apply reuses whatever is already connected.
+ * Process-scope channel holder. It outlives one plugin instance because a
+ * volatile edit does not remount the plugin, and because a restart of the
+ * plugin must not drop a healthy socket.
  */
-const REGISTRY = new Map();
+const HOLDER = {
+  driver: null,
+  authDir: null,
+  bridge: null,
+  runtime: null,
+  started: false,
+  lastPairingReset: false,
+  timer: null,
+  log: null,
+};
 
 function log(text) {
-  console.log(`[chat-gateway] ${text}`);
+  (HOLDER.log ?? console.log)(`[chat-gateway] ${text}`);
 }
 
-function stopDriver(entry) {
-  try {
-    entry.driver.stop();
-  } catch (error) {
-    log(`driver stop failed: ${error instanceof Error ? error.message : String(error)}`);
+/** A stable facade so a bridge never holds a stale driver instance. */
+function driverFacade() {
+  return {
+    sendText: (...args) => HOLDER.driver.sendText(...args),
+    sendReaction: (...args) => HOLDER.driver.sendReaction(...args),
+    sendTyping: (...args) => HOLDER.driver.sendTyping(...args),
+    sendFile: (...args) => HOLDER.driver.sendFile(...args),
+    leaveGroup: (...args) => HOLDER.driver.leaveGroup(...args),
+    status: () => (HOLDER.driver ? HOLDER.driver.status() : { connected: false, ownUser: null, pairing: false, qr: null }),
+  };
+}
+
+function stateFileFor(authDir) {
+  return join(dirname(authDir), 'state.json');
+}
+
+function createDriver(authDir) {
+  const driver = createWhatsAppDriver({
+    authDir,
+    log,
+    onInbound: (record) => HOLDER.bridge?.handleInbound(record),
+    onGroupJoined: (groupJid) => {
+      const wanted = HOLDER.bridge ? HOLDER.bridge.snapshotGroupJid() : null;
+      if (wanted && groupJid === wanted) return;
+      log(`added to a group outside the allowlist: ${groupJid}`);
+      if (HOLDER.bridge?.shouldLeaveForeignGroups()) {
+        void driver.leaveGroup(groupJid).catch((error) => log(`groupLeave failed: ${error instanceof Error ? error.message : String(error)}`));
+      }
+    },
+    onLoggedOut: (reason) => {
+      HOLDER.started = false;
+      markAuthInvalid(stateFileFor(authDir), reason);
+      log('credential invalidated; turn on pairingReset to pair again');
+    },
+  });
+  return driver;
+}
+
+/** Replace the driver when the credential directory changes. */
+function ensureDriver(authDir) {
+  if (HOLDER.driver && HOLDER.authDir === authDir) return false;
+  if (HOLDER.driver) {
+    HOLDER.driver.stop();
+    HOLDER.started = false;
   }
-  REGISTRY.delete(entry.authDir);
+  HOLDER.authDir = authDir;
+  HOLDER.driver = createDriver(authDir);
+  return Boolean(HOLDER.driver);
+}
+
+/**
+ * Bring the socket in line with the current configuration.
+ * @param {() => object} getSnapshot live config reader
+ */
+function reconcile(getSnapshot) {
+  const snapshot = getSnapshot();
+  const stateFile = stateFileFor(snapshot.authDir);
+  let authInvalid = false;
+  try {
+    authInvalid = isAuthInvalid(stateFile);
+  } catch {
+    /* an unreadable state file must not stop the channel */
+  }
+
+  const plan = planTransition(
+    { started: HOLDER.started, lastPairingReset: HOLDER.lastPairingReset, authInvalid, authDir: HOLDER.authDir },
+    snapshot,
+  );
+  HOLDER.lastPairingReset = plan.lastPairingReset;
+
+  const replaced = ensureDriver(snapshot.authDir);
+  if (replaced) HOLDER.started = false;
+
+  if (plan.stop && !replaced) {
+    HOLDER.driver.stop();
+    HOLDER.started = false;
+    log('channel stopped');
+  }
+  if (plan.reset) {
+    log('pairingReset is on: discarding the stored credential and pairing again');
+    HOLDER.driver.resetCredential();
+    clearAuthInvalid(stateFile);
+    markPairingStarted(stateFile);
+  }
+  if (plan.start) {
+    HOLDER.started = true;
+    void HOLDER.driver.start().catch((error) => {
+      HOLDER.started = false;
+      log(`start failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
 }
 
 /**
@@ -53,102 +150,50 @@ export function apply(ctx, rawConfig = {}) {
   const initial = getSnapshot();
   for (const problem of initial.problems) log(`config: ${problem}`);
 
-  if (!initial.enabled) {
-    for (const entry of [...REGISTRY.values()]) stopDriver(entry);
-    log('disabled: enable the channel on Settings > Plugins');
-    return { enabled: false };
+  mkdirSync(dirname(stateFileFor(initial.authDir)), { recursive: true });
+
+  // The runtime and bridge are cheap and must exist before the driver can
+  // deliver anything; they are rebuilt per plugin instance.
+  HOLDER.runtime = createRuntime(ctx, { cwd: initial.workspace || undefined, sessionPrefix: 'chat', log });
+  HOLDER.bridge = createBridge({
+    getSnapshot,
+    runtime: HOLDER.runtime,
+    driver: driverFacade(),
+    log,
+  });
+  HOLDER.bridge.wire();
+
+  try {
+    reconcile(getSnapshot);
+  } catch (error) {
+    log(`reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  const authDir = initial.authDir;
-  const stateFile = join(dirname(authDir), 'state.json');
-  mkdirSync(dirname(stateFile), { recursive: true });
-
-  let entry = REGISTRY.get(authDir);
-  if (!entry) {
-    const holder = {
-      authDir,
-      pristine: true,
-      bridge: null,
-      runtime: null,
-      lastPairingReset: false,
-      timer: null,
-      driver: null,
-    };
-    holder.driver = createWhatsAppDriver({
-      authDir,
-      log,
-      onInbound: (record) => holder.bridge?.handleInbound(record),
-      onGroupJoined: (groupJid) => {
-        const wanted = getSnapshot().group.jid?.jid ?? null;
-        if (wanted && groupJid === wanted) return;
-        log(`added to a group outside the allowlist: ${groupJid}`);
-        if (getSnapshot().group.foreign === 'leave') {
-          void holder.driver.leaveGroup(groupJid).catch((error) => log(`groupLeave failed: ${error instanceof Error ? error.message : String(error)}`));
-        }
-      },
-      onLoggedOut: (reason) => {
-        markAuthInvalid(stateFile, reason);
-        log('credential invalidated; turn on pairingReset to pair again');
-      },
-    });
-    REGISTRY.set(authDir, holder);
-    entry = holder;
+  if (!HOLDER.timer) {
+    HOLDER.timer = setInterval(() => {
+      try {
+        reconcile(getSnapshot);
+      } catch (error) {
+        log(`reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }, RECONCILE_MS);
+    HOLDER.timer.unref?.();
     process.once('exit', () => {
       try {
-        holder.driver.stop();
+        HOLDER.driver?.stop();
       } catch {
         /* process is going away */
       }
     });
   }
 
-  const runtime = createRuntime(ctx, { cwd: initial.workspace || undefined, sessionPrefix: 'chat', log });
-  const bridge = createBridge({ getSnapshot, runtime, driver: entry.driver, stateFile, log });
-  entry.bridge = bridge;
-  entry.runtime = runtime;
-  bridge.wire();
-
-  // Pairing reset is a rising edge on a volatile boolean: act once per flip.
-  const handlePairing = (snapshot) => {
-    if (snapshot.pairingReset === entry.lastPairingReset) return;
-    entry.lastPairingReset = snapshot.pairingReset;
-    if (!snapshot.pairingReset) return;
-    log('pairingReset is on: discarding the stored credential and pairing again');
-    entry.driver.stop();
-    entry.driver.resetCredential();
-    clearAuthInvalid(stateFile);
-    markPairingStarted(stateFile);
-    void entry.driver.start().catch((error) => log(`pairing restart failed: ${error instanceof Error ? error.message : String(error)}`));
-  };
-  handlePairing(getSnapshot());
-
-  if (entry.pristine) {
-    entry.pristine = false;
-    if (isAuthInvalid(stateFile)) {
-      log('stored credential was logged out; turn on pairingReset to pair again');
-    } else {
-      void entry.driver.start().catch((error) => log(`start failed: ${error instanceof Error ? error.message : String(error)}`));
-    }
-  }
-
-  if (!entry.timer) {
-    entry.timer = setInterval(() => {
-      try {
-        handlePairing(getSnapshot());
-      } catch (error) {
-        log(`config poll failed: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }, 2000);
-    entry.timer.unref?.();
-  }
-
   ctx.effect(() => () => {
-    if (entry.timer) {
-      clearInterval(entry.timer);
-      entry.timer = null;
+    if (HOLDER.timer) {
+      clearInterval(HOLDER.timer);
+      HOLDER.timer = null;
     }
   });
 
-  log(`channel enabled (authDir=${authDir})`);
-  return { enabled: true, authDir, status: () => entry.driver.status() };
+  log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');
+  return { enabled: initial.enabled, authDir: initial.authDir, status: () => HOLDER.driver?.status() ?? null };
 }

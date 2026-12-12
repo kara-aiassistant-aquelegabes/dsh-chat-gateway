@@ -7,7 +7,7 @@
  * the per-chat context ring and answers the chat commands.
  */
 
-import { parseJid } from './config.js';
+import { dirname, join } from 'node:path';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
@@ -43,15 +43,17 @@ export function parseCommand(text) {
  * @param {object} options
  * @param {() => object} options.getSnapshot current resolved config
  * @param {object} options.runtime result of createRuntime
- * @param {object} options.driver WhatsApp driver
- * @param {string} options.stateFile path to the state JSON
+ * @param {object} options.driver WhatsApp driver facade
  * @param {(text: string) => void} options.log
  */
-export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
+export function createBridge({ getSnapshot, runtime, driver, log }) {
   const lastInbound = new Map();
   const history = new Map();
   const leftGroups = new Set();
   const pausedNotice = new Set();
+
+  /** State file follows the credential directory, so it moves with it. */
+  const stateFile = () => join(dirname(getSnapshot().authDir), 'state.json');
 
   function remember(groupChatUser, senderUser, text, limit) {
     const list = history.get(groupChatUser) ?? [];
@@ -67,7 +69,7 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     return `[Contexto do grupo, últimas ${lines.length} mensagens]\n${lines.join('\n')}\n[Fim do contexto]\n\n`;
   }
 
-  async function send(sessionId, jid, text) {
+  async function send(jid, text) {
     const chunks = chunkText(plainForChat(text));
     for (const chunk of chunks) {
       try {
@@ -84,48 +86,47 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     const chatJid = record.chatJid;
     switch (command.verb) {
       case '/help':
-        await send(sessionId, chatJid, HELP_TEXT);
+        await send(chatJid, HELP_TEXT);
         return true;
       case '/ping': {
         const status = driver.status();
-        const route = record.group ? snapshot.group.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
+        const preset = record.group ? snapshot.group.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
         await send(
-          sessionId,
           chatJid,
-          [`Conectado: ${status.connected ? 'sim' : 'não'}`, `Número: ${status.ownUser || 'desconhecido'}`, `Preset: ${route || 'não definido'}`].join('\n'),
+          [`Conectado: ${status.connected ? 'sim' : 'não'}`, `Número: ${status.ownUser || 'desconhecido'}`, `Preset: ${preset || 'não definido'}`].join('\n'),
         );
         return true;
       }
       case '/new': {
         const destroyed = await runtime.destroyAgent(sessionId);
-        await send(sessionId, chatJid, destroyed ? 'Sessão encerrada. A próxima mensagem abre outra.' : 'Não havia sessão para encerrar.');
+        await send(chatJid, destroyed ? 'Sessão encerrada. A próxima mensagem abre outra.' : 'Não havia sessão para encerrar.');
         return true;
       }
       case '/pause':
-        setPaused(stateFile, true);
-        await send(sessionId, chatJid, PAUSED);
+        setPaused(stateFile(), true);
+        await send(chatJid, PAUSED);
         return true;
       case '/resume':
-        setPaused(stateFile, false);
+        setPaused(stateFile(), false);
         pausedNotice.clear();
-        await send(sessionId, chatJid, 'Canal reaberto.');
+        await send(chatJid, 'Canal reaberto.');
         return true;
       case '/send': {
         const target = command.argument.trim();
         if (!target) {
-          await send(sessionId, chatJid, 'Uso: /send <caminho absoluto>');
+          await send(chatJid, 'Uso: /send <caminho absoluto>');
           return true;
         }
         try {
           await driver.sendFile(chatJid, target);
           log(`file ${target} sent to ${chatJid}`);
         } catch (error) {
-          await send(sessionId, chatJid, `Falha ao enviar: ${error instanceof Error ? error.message : String(error)}`);
+          await send(chatJid, `Falha ao enviar: ${error instanceof Error ? error.message : String(error)}`);
         }
         return true;
       }
       default:
-        await send(sessionId, chatJid, 'Comando desconhecido. Use /help.');
+        await send(chatJid, 'Comando desconhecido. Use /help.');
         return true;
     }
   }
@@ -139,18 +140,20 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
 
     const command = parseCommand(record.text);
-    const isAuthorizedSender = record.group ? snapshot.group.senders.has(record.senderUser) : Boolean(snapshot.routeByUser.get(record.senderUser) || snapshot.defaultDmPreset);
+    const isAuthorizedSender = record.group
+      ? snapshot.group.senders.has(record.senderUser)
+      : Boolean(snapshot.routeByUser.get(record.senderUser) || snapshot.defaultDmPreset);
     if (command && isAuthorizedSender) {
       await handleCommand(record, sessionId, command, snapshot);
       return;
     }
 
-    if (isPaused(stateFile)) {
+    if (isPaused(stateFile())) {
       if (!record.group && !pausedNotice.has(record.chatUser)) {
         pausedNotice.add(record.chatUser);
-        await send(sessionId, record.chatJid, PAUSED);
+        await send(record.chatJid, PAUSED);
       }
-      log(`${kind} message ignored: channel paused`);
+      log(`${kind} ${record.chatJid} ignored: channel paused`);
       return;
     }
 
@@ -164,12 +167,12 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
       mentioned: record.mentioned,
       replyToUser: record.replyToUser,
       now: new Date(),
-      turnsThisHour: record.group ? countTurns(stateFile, record.chatJid, new Date()) : 0,
+      turnsThisHour: record.group ? countTurns(stateFile(), record.chatJid, new Date()) : 0,
     });
 
     if (decision.action === 'refuse') {
       log(`${kind} ${record.chatUser} refused: ${decision.reason}`);
-      await send(sessionId, record.chatJid, REFUSAL);
+      await send(record.chatJid, REFUSAL);
       return;
     }
     if (decision.action === 'leave') {
@@ -190,7 +193,7 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     }
 
     if (record.group) {
-      const counter = acquireTurn(stateFile, record.chatJid, new Date(), snapshot.group.maxTurnsPerHour);
+      const counter = acquireTurn(stateFile(), record.chatJid, new Date(), snapshot.group.maxTurnsPerHour);
       if (!counter.allowed) {
         log(`group turn blocked: hourly limit reached (${counter.count})`);
         return;
@@ -226,7 +229,7 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
         } else if (action.kind === 'idle') {
           void driver.sendTyping(jid, 'paused');
         } else if (action.kind === 'text') {
-          void send(sessionId, jid, action.text);
+          void send(jid, action.text);
         } else if (action.kind === 'tool') {
           log(`${sessionId} tool ${action.label}`);
         }
@@ -234,8 +237,15 @@ export function createBridge({ getSnapshot, runtime, driver, stateFile, log }) {
     });
   }
 
-  return { handleInbound, wire, send };
-}
+  /** Group JID the configuration authorizes, for the join handler. */
+  function snapshotGroupJid() {
+    return getSnapshot().group.jid?.jid ?? null;
+  }
 
-// Re-exported for tests that exercise the command parser without a socket.
-export { parseJid };
+  /** Whether a group outside the allowlist should be left instead of ignored. */
+  function shouldLeaveForeignGroups() {
+    return getSnapshot().group.foreign === 'leave';
+  }
+
+  return { handleInbound, wire, send, snapshotGroupJid, shouldLeaveForeignGroups };
+}

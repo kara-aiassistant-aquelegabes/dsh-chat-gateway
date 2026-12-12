@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4 — 2026-12-11
+
+- The channel now follows the live configuration instead of reading it once at
+  mount. Volatile fields do not remount the plugin, so a previous version could
+  ignore `enabled` toggled on the page; a reconcile tick now starts, stops and
+  re-pairs the socket, and replaces it when `authDir` changes.
+- The lifecycle decision is a pure function (`planTransition`) with its own
+  tests, including the logged-out-credential and directory-change cases.
+- The bridge reads the state file from the current `authDir`, so pause and turn
+  counters follow the credential directory.
+
 ## 0.1.3 — 2026-12-11
 
 - Every dropped message now logs the chat it came from, so an unauthorized
