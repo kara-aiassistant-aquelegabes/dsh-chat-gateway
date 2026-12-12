@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.17 — 2026-12-12
+
+- Outbound formatting now follows WhatsApp's own list, taken from its help page:
+  `_italic_`, `*bold*`, `~strikethrough~`, `` `inline` ``, triple-backtick
+  monospace, `- ` or `* ` bullets, `1. ` numbered lines and `> ` quotes.
+- Markdown that WhatsApp does not render is converted instead of stripped: a
+  heading becomes a bold line, a table row becomes a bullet with `·` separators
+  and the divider row disappears, `**x**` becomes `*x*`, `~~x~~` becomes `~x~`,
+  and a link keeps its target as `text (url)`. Code fences lose the language tag
+  because WhatsApp would print it.
+- The channel prompt tells the model the same list, so it writes in forms that
+  render instead of relying on the conversion.
+- The formatting test covers the heading, table, link, double-asterisk and
+  double-tilde cases.
+
 ## 0.1.16 — 2026-12-12
 
 - The tabs are plain `div` elements with `role="tab"` and keyboard handling

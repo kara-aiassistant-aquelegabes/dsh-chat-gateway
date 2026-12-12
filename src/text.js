@@ -43,17 +43,55 @@ export function oneLine(text, limit = 80) {
 }
 
 /**
- * WhatsApp renders *bold*, _italic_ and ```mono``` only. Strip the constructs
- * that would show as literal noise: fenced code markers and table pipes keep
- * their content, headings lose the hashes.
+ * Turn model Markdown into what WhatsApp actually renders.
+ *
+ * WhatsApp's own help page lists the supported syntax: `_italic_`, `*bold*`,
+ * `~strike~`, triple-backtick monospace, single-backtick inline code, bullet
+ * lists with `- ` or `* `, numbered lists, and `> ` quotes. It renders no
+ * headings and no tables, so those are converted rather than stripped: a
+ * heading becomes a bold line and a table row becomes a bullet with `·`
+ * separators, because losing the data is worse than losing the layout.
  */
 export function plainForChat(text) {
-  return String(text ?? '')
-    .replace(/^```[a-zA-Z0-9_-]*\n?/gm, '')
-    .replace(/^###### /gm, '')
-    .replace(/^#{1,5} (.*)$/gm, '$1')
-    .replace(/^\s*\|.*\|\s*$/gm, (row) => row.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim())
-    .trim();
+  const lines = String(text ?? '').split('\n');
+  const out = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      // A fence line carries the language tag and would print it literally;
+      // the code inside is kept as plain text.
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) {
+      out.push(line);
+      continue;
+    }
+    if (/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line)) continue; // table divider
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const cells = line
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.trim())
+        .filter((cell) => cell.length > 0);
+      if (cells.length > 0) out.push(`- ${cells.join(' · ')}`);
+      continue;
+    }
+    let converted = line;
+    if (/^\s*#{1,6}\s+/.test(converted)) {
+      converted = `*${converted.replace(/^\s*#{1,6}\s+/, '').trim()}*`;
+    }
+    converted = converted
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '$1')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
+      .replace(/\*\*([^*]+)\*\*/g, '*$1*')
+      .replace(/(^|\W)__([^_]+)__/g, '$1_$2_')
+      .replace(/~~([^~]+)~~/g, '~$1~');
+    out.push(converted);
+  }
+  return out.join('\n').trim();
 }
 
 /**

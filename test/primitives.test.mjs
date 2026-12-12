@@ -49,12 +49,17 @@ test('chunkText splits on lines and hard-splits a long line', () => {
   assert.deepEqual(chunkText('', 10), []);
 });
 
-test('plainForChat drops code fences and heading markers', () => {
-  const out = plainForChat('```js\nconst a = 1;\n```\n## título\n| a | b |');
-  assert.equal(out.includes('```'), false);
+test('plainForChat converts Markdown into what WhatsApp renders', () => {
+  const out = plainForChat('```js\nconst a = 1;\n```\n## título\n**forte** ~~velho~~\n| a | b |\n|---|---|\n| 1 | 2 |\n[doc](https://x.y)');
+  assert.equal(out.includes('```'), false, 'the fence line would print its language tag');
   assert.equal(out.includes('## '), false);
-  assert.match(out, /título/);
-  assert.match(out, /const a = 1;/);
+  assert.match(out, /\*título\*/, 'a heading becomes a bold line');
+  assert.match(out, /\*forte\*/, 'double asterisks become WhatsApp bold');
+  assert.match(out, /~velho~/, 'double tildes become WhatsApp strikethrough');
+  assert.match(out, /const a = 1;/, 'code content survives');
+  assert.match(out, /- a · b/, 'a table row becomes a bullet');
+  assert.doesNotMatch(out, /\|\s*---/, 'the divider row disappears');
+  assert.match(out, /doc \(https:\/\/x\.y\)/, 'a link keeps its target as text');
 });
 
 test('maskPhone keeps the last four digits and the original length', () => {

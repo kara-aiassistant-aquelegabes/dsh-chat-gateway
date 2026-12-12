@@ -25,8 +25,8 @@ export function channelNote({ kind, label }) {
   const lines = [
     'You are answering on WhatsApp, not in the DSH Web interface.',
     `This conversation is a ${kind === 'group' ? 'WhatsApp group' : 'direct WhatsApp chat'}${who}.`,
-    'Keep replies short and conversational: no tables, no long markdown blocks, no headings.',
-    'WhatsApp renders only *bold*, _italic_ and monospace wrappers.',
+    'Keep replies short and conversational: no headings, no tables, no long code blocks.',
+    'WhatsApp renders _italic_, *bold*, ~strikethrough~, `inline code`, triple-backtick monospace, bullet lines starting with "- " or "* ", numbered lines starting with "1. ", and quote lines starting with "> ". Markdown headings, tables and links do not render; the gateway converts them, so prefer the supported forms.',
   ];
   if (kind === 'group') {
     lines.push('In a group, staying silent is a valid answer. React with the whatsapp_react tool when a short acknowledgement fits better than a reply.');
