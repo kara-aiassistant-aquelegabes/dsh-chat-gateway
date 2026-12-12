@@ -169,7 +169,7 @@ test('the hourly limit stops a group turn', () => {
   assert.match(decision.reason, /hourly limit/);
 });
 
-test('a group without a preset is ignored instead of answered by chance', () => {
+test('a legacy group without a preset is not authorized at all', () => {
   const decision = decideInbound({
     snapshot: base({ groupPreset: '' }),
     kind: 'group',
@@ -180,6 +180,7 @@ test('a group without a preset is ignored instead of answered by chance', () => 
     mentioned: [OWN],
     now: at(),
   });
-  assert.equal(decision.action, 'ignore');
-  assert.match(decision.reason, /no preset/);
+  assert.equal(decision.action, 'leave', 'an inactive group falls under the foreign-group policy');
+  assert.match(decision.reason, /group is not authorized/);
+  assert.ok(base({ groupPreset: '' }).problems.some((problem) => /groupPreset is empty/.test(problem)));
 });

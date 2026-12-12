@@ -8,7 +8,7 @@
  */
 
 import { dirname, join } from 'node:path';
-import { anyGroupSenderAllowed, routeForAny } from './config.js';
+import { anyGroupSenderAllowed, groupFor, routeForAny } from './config.js';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
@@ -81,7 +81,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         return true;
       case '/ping': {
         const status = driver.status();
-        const preset = record.group ? snapshot.group.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
+        const groupEntry = record.group ? groupFor(snapshot, record.chatIdentities ?? [record.chatUser]) : null;
+        const preset = record.group ? groupEntry?.preset : snapshot.routeByUser.get(record.senderUser)?.preset;
         await send(
           chatJid,
           renderTemplate(messages.ping, {
@@ -144,14 +145,14 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     // The session is keyed by the canonical identity the configuration names, so
     // a person keeps one conversation whichever addressing form arrived.
     const canonicalUser = record.group
-      ? snapshot.group.jid?.user ?? record.chatUser
+      ? groupFor(snapshot, chatIdentities)?.user ?? record.chatUser
       : routeForAny(snapshot, senderIdentities)?.user ?? record.senderUser;
     const sessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
     lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
 
     const command = parseCommand(record.text);
     const isAuthorizedSender = record.group
-      ? anyGroupSenderAllowed(snapshot, senderIdentities)
+      ? anyGroupSenderAllowed(groupFor(snapshot, chatIdentities), senderIdentities)
       : Boolean(routeForAny(snapshot, senderIdentities) || snapshot.defaultDmPreset);
     if (command && isAuthorizedSender) {
       await handleCommand(record, sessionId, command, snapshot);
@@ -249,9 +250,10 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     });
   }
 
-  /** Group JID the configuration authorizes, for the join handler. */
-  function snapshotGroupJid() {
-    return getSnapshot().group.jid?.jid ?? null;
+  /** Whether a group is authorized, for the join handler. */
+  function isKnownGroup(groupJid) {
+    const chatIdentities = [String(groupJid ?? '').split('@')[0].split(':')[0]];
+    return groupFor(getSnapshot(), chatIdentities) !== null;
   }
 
   /** Whether a group outside the allowlist should be left instead of ignored. */
@@ -259,5 +261,5 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     return getSnapshot().group.foreign === 'leave';
   }
 
-  return { handleInbound, wire, send, snapshotGroupJid, shouldLeaveForeignGroups };
+  return { handleInbound, wire, send, isKnownGroup, shouldLeaveForeignGroups };
 }

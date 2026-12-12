@@ -44,10 +44,10 @@ plugin's schema; every field applies live.
 | `routes` | List of `{ jid, preset, label }`: authorized people and the preset each one runs. |
 | `routesText` | Text mirror of `routes`, one `jid=preset[|label]` per line, used when the list is empty. |
 | `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses unknown senders. |
-| `groupJid`, `groupPreset` | The single authorized group and its preset. |
-| `groupMode` | `mention`, `react`, `always` or `off`. |
-| `groupSenders` / `groupSendersText` | JIDs allowed to trigger a group turn. Empty uses every route. |
+| `groupsText` | Authorized groups, one `groupJid=preset\|mode[\|sender,sender]` per line. |
+| `groupSenders` / `groupSendersText` | Default senders for a group line with no sender list. Empty uses every route. |
 | `foreignGroups` | `leave` or `ignore` for any other group. |
+| `groupJid`, `groupPreset`, `groupMode` | Legacy single group, used only when `groupsText` is empty. |
 | `groupContextMessages` | Recent group messages injected as context. |
 | `mediaInGroups` | Process images received in the group. |
 | `maxTurnsPerHour` | Turns per chat per hour. |
@@ -89,7 +89,26 @@ Número: %owned_number%
 Preset: %preset%
 ```
 
-## Group modes
+## Groups
+
+Authorized groups are a list, one per line in `groupsText`, each with its own
+preset, mode and sender list:
+
+```
+120363000000000001@g.us=couple-preset|mention
+120363000000000002@g.us=chat-group|always|5511999999999,5511888888888
+```
+
+The grammar is `groupJid=preset|mode[|sender,sender]`. The mode defaults to
+`mention`, and an empty sender list falls back to `groupSenders`, then to the
+routes. Lines starting with `#` are ignored, and a malformed line is reported in
+the plugin log instead of silently disappearing.
+
+The older single-group fields (`groupJid`, `groupPreset`, `groupMode`) still
+work when `groupsText` is empty, so an existing configuration keeps behaving; a
+legacy group with no preset is inactive.
+
+Modes:
 
 - `mention` answers only when the bot is mentioned, replied to, or addressed as
   `@<its number>`. Anything else costs nothing.
@@ -100,8 +119,8 @@ Preset: %preset%
 - `always` answers every authorized sender.
 - `off` is silence.
 
-Only senders listed in `groupSenders` (or in `routes` when the list is empty)
-can trigger a group turn. A third party mentioning the bot is still ignored.
+A third party mentioning the bot in an authorized group is still ignored: only
+the senders of that group can trigger a turn.
 
 ## Sessions
 

@@ -104,16 +104,21 @@ export const Config = z.object({
     .default('')
     .description('Preset for an authorized JID that has no route of its own. Empty refuses the sender.')
     .volatile(),
+  groupsText: z
+    .string()
+    .default('')
+    .description('Authorized groups, one per line: groupJid=preset|mode[|sender,sender]. Mode defaults to mention.')
+    .volatile(),
   groupJid: z
     .string()
     .default('')
-    .description('The single authorized group. Anything else is ignored or left.')
+    .description('Legacy single group. Used only when groupsText is empty.')
     .volatile(),
-  groupPreset: z.string().default('').description('Preset for the authorized group.').volatile(),
+  groupPreset: z.string().default('').description('Legacy preset for the single group.').volatile(),
   groupMode: z
     .union([z.const('mention'), z.const('react'), z.const('always'), z.const('off')])
     .default('mention')
-    .description('mention answers only when called; react only reacts after the filter matches; always answers every authorized sender; off is silence.')
+    .description('Legacy mode for the single group.')
     .volatile(),
   groupSenders: z
     .array(z.string())
@@ -307,8 +312,7 @@ export function parseRouteLines(text) {
 }
 
 /** Parse the group-sender text mirror: one JID or number per line. */
-export function parseJidList(text) {
-  const users = [];
+export function parseJidList(text) {  const users = [];
   const problems = [];
   for (const rawLine of String(text ?? '').split('\n')) {
     const line = rawLine.replace(/#.*$/, '').trim();
@@ -321,6 +325,62 @@ export function parseJidList(text) {
     users.push(parsed.user);
   }
   return { users, problems };
+}
+
+const GROUP_MODES = ['mention', 'react', 'always', 'off'];
+
+/**
+ * Parse the group list: one `groupJid=preset|mode[|sender,sender]` per line,
+ * `#` starts a comment. The mode defaults to `mention`, and the senders default
+ * to the routes.
+ * @returns `{ groups, problems }` where each group is `{ jid, user, preset, mode, senders }`.
+ */
+export function parseGroupsText(text) {
+  const groups = [];
+  const problems = [];
+  for (const rawLine of String(text ?? '').split('\n')) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) {
+      problems.push(`group "${line}" has no "="`);
+      continue;
+    }
+    const left = line.slice(0, eq).trim();
+    const parts = line.slice(eq + 1).split('|');
+    const parsed = parseJid(left);
+    if (!parsed) {
+      problems.push(`group "${left}" has an invalid JID`);
+      continue;
+    }
+    if (parsed.kind !== 'group') {
+      problems.push(`group "${left}" is not a group JID`);
+      continue;
+    }
+    const preset = String(parts[0] ?? '').trim();
+    if (!preset) {
+      problems.push(`group "${left}" has no preset`);
+      continue;
+    }
+    const modeRaw = String(parts[1] ?? '').trim().toLowerCase();
+    if (modeRaw && !GROUP_MODES.includes(modeRaw)) {
+      problems.push(`group "${left}" has an unknown mode "${modeRaw}"`);
+      continue;
+    }
+    const senders = [];
+    for (const sender of String(parts[2] ?? '').split(',')) {
+      const trimmed = sender.trim();
+      if (!trimmed) continue;
+      const senderJid = parseJid(trimmed);
+      if (!senderJid) {
+        problems.push(`group "${left}" has an invalid sender "${trimmed}"`);
+        continue;
+      }
+      senders.push(senderJid.user);
+    }
+    groups.push({ jid: parsed.jid, user: parsed.user, preset, mode: modeRaw || 'mention', senders });
+  }
+  return { groups, problems };
 }
 
 /** Parse `HH:MM` into minutes of the day, or null. */
@@ -389,13 +449,6 @@ export function resolveConfig(raw = {}) {
     problems.push(...parsed.problems);
   }
 
-  const groupJid = parseJid(field('groupJid', ''));
-  if (!groupJid) {
-    if (String(field('groupJid', '')).trim()) problems.push(`groupJid "${field('groupJid', '')}" is not a valid JID`);
-  } else if (groupJid.kind !== 'group') {
-    problems.push(`groupJid "${groupJid.user}" is not a group JID`);
-  }
-
   const senderUsers = [];
   const structuredSenders = field('groupSenders', []);
   if (Array.isArray(structuredSenders)) {
@@ -411,6 +464,37 @@ export function resolveConfig(raw = {}) {
     problems.push(...parsed.problems);
   }
 
+  // Authorized groups: the list wins; the legacy single group still works when
+  // the list is empty, so an older configuration keeps behaving.
+  const defaultSenders = senderUsers.length > 0 ? senderUsers : routes.map((route) => route.user);
+  const parsedGroups = parseGroupsText(field('groupsText', ''));
+  problems.push(...parsedGroups.problems);
+  const groups = parsedGroups.groups.map((group) => ({
+    ...group,
+    senders: group.senders.length > 0 ? group.senders : defaultSenders.slice(),
+  }));
+  if (groups.length === 0) {
+    const legacyJid = parseJid(field('groupJid', ''));
+    if (legacyJid && legacyJid.kind !== 'group') {
+      problems.push(`groupJid "${legacyJid.user}" is not a group JID`);
+    } else if (legacyJid) {
+      const legacyPreset = String(field('groupPreset', '')).trim();
+      if (!legacyPreset) problems.push('groupJid is set but groupPreset is empty; the group is inactive');
+      else {
+        const legacyMode = field('groupMode', 'mention');
+        groups.push({
+          jid: legacyJid.jid,
+          user: legacyJid.user,
+          preset: legacyPreset,
+          mode: GROUP_MODES.includes(legacyMode) ? legacyMode : 'mention',
+          senders: defaultSenders.slice(),
+        });
+      }
+    } else if (String(field('groupJid', '')).trim()) {
+      problems.push(`groupJid "${field('groupJid', '')}" is not a valid JID`);
+    }
+  }
+
   const quietFrom = parseClock(field('quietFrom', '23:00'));
   const quietTo = parseClock(field('quietTo', '07:00'));
   if (quietFrom === null || quietTo === null) {
@@ -421,6 +505,9 @@ export function resolveConfig(raw = {}) {
     .split(',')
     .map((word) => word.trim().toLowerCase())
     .filter(Boolean);
+
+  // One conversion, so the list and the lookup share the same objects.
+  const authorizedGroups = groups.map((group) => ({ ...group, senders: new Set(group.senders) }));
 
   return {
     enabled: Boolean(field('enabled', false)),
@@ -444,11 +531,9 @@ export function resolveConfig(raw = {}) {
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),
+    groups: authorizedGroups,
+    groupByUser: new Map(authorizedGroups.map((group) => [group.user, group])),
     group: {
-      jid: groupJid && groupJid.kind === 'group' ? groupJid : null,
-      preset: String(field('groupPreset', '')).trim(),
-      mode: ['mention', 'react', 'always', 'off'].includes(field('groupMode', 'mention')) ? field('groupMode', 'mention') : 'mention',
-      senders: senderUsers.length > 0 ? new Set(senderUsers) : new Set(routes.map((route) => route.user)),
       foreign: field('foreignGroups', 'leave') === 'ignore' ? 'ignore' : 'leave',
       contextMessages: Number(field('groupContextMessages', 15)) || 0,
       media: Boolean(field('mediaInGroups', true)),
@@ -475,8 +560,24 @@ export function routeFor(snapshot, user) {
 }
 
 /** Whether a group sender may trigger a turn. */
-export function groupSenderAllowed(snapshot, user) {
-  return snapshot.group.senders.has(user);
+/** Whether a group sender may trigger a turn in one authorized group. */
+export function groupSenderAllowed(group, user) {
+  return Boolean(group) && group.senders.has(user);
+}
+
+/**
+ * The authorized group a chat belongs to.
+ * @param {object} snapshot resolved config
+ * @param {string[]} users chat identities
+ * @returns the group entry, or null when the chat is not authorized
+ */
+export function groupFor(snapshot, users) {
+  const list = Array.isArray(users) ? users : [users];
+  for (const user of list) {
+    const group = snapshot.groupByUser.get(user);
+    if (group) return group;
+  }
+  return null;
 }
 
 /**
@@ -499,8 +600,8 @@ export function routeForAny(snapshot, users) {
   return null;
 }
 
-/** Whether any identity of a group sender is authorized. */
-export function anyGroupSenderAllowed(snapshot, users) {
+/** Whether any identity of a group sender is authorized in a given group. */
+export function anyGroupSenderAllowed(group, users) {
   const list = Array.isArray(users) ? users : [users];
-  return list.some((user) => typeof user === 'string' && snapshot.group.senders.has(user));
+  return Boolean(group) && list.some((user) => typeof user === 'string' && group.senders.has(user));
 }

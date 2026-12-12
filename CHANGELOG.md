@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.13 — 2026-12-12
+
+- More than one authorized group, each with its own preset, mode and sender
+  list. `groupsText` takes one `groupJid=preset|mode[|sender,sender]` per line;
+  the mode defaults to `mention` and an empty sender list falls back to
+  `groupSenders`, then to the routes.
+- The legacy `groupJid` / `groupPreset` / `groupMode` fields still work when
+  `groupsText` is empty, so an existing configuration keeps behaving. A legacy
+  group with no preset is now reported and left inactive instead of half
+  configured.
+- The group identity lookup, the join handler, the `/ping` preset line and the
+  plugin card summary all follow the list.
+- Tests for the group grammar, the inline sender list, the fallbacks and the
+  legacy path. 82 tests total.
+
 ## 0.1.12 — 2026-12-12
 
 - Every canned reply is a configurable template: `messageHelp`, `messagePing`,

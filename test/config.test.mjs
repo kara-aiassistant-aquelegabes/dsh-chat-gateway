@@ -108,11 +108,28 @@ test('resolveConfig normalizes the group policy', () => {
     quietFrom: '23:00',
     quietTo: '07:00',
   });
-  assert.equal(snapshot.group.jid?.user, GROUP);
-  assert.equal(snapshot.group.mode, 'react');
-  assert.deepEqual([...snapshot.group.senders], [PARTNER]);
+  assert.equal(snapshot.groups[0].user, GROUP);
+  assert.equal(snapshot.groups[0].mode, 'react');
+  assert.deepEqual([...snapshot.groups[0].senders], [PARTNER]);
   assert.deepEqual(snapshot.group.reactKeywords, ['kara', 'help']);
   assert.equal(snapshot.group.quiet.from, 1380);
+});
+
+test('a group list authorizes several groups with their own preset and mode', () => {
+  const snapshot = resolveConfig({
+    routes: [{ jid: AUTH, preset: 'owner-default' }],
+    groupsText: [
+      `${GROUP}@g.us=couple-preset|mention`,
+      `120363000000009999@g.us=chat-group|always|${AUTH}`,
+    ].join('\n'),
+  });
+  assert.equal(snapshot.groups.length, 2);
+  assert.equal(snapshot.groups[0].preset, 'couple-preset');
+  assert.equal(snapshot.groups[0].mode, 'mention');
+  assert.equal(snapshot.groups[1].mode, 'always');
+  assert.deepEqual([...snapshot.groups[1].senders], [AUTH], 'an inline sender list wins over the routes');
+  assert.deepEqual([...snapshot.groups[0].senders], [AUTH], 'an empty sender list falls back to the routes');
+  assert.equal(snapshot.groupByUser.get(GROUP).preset, 'couple-preset');
 });
 
 test('group senders default to the authorized routes', () => {
@@ -121,19 +138,20 @@ test('group senders default to the authorized routes', () => {
       { jid: AUTH, preset: 'a' },
       { jid: PARTNER, preset: 'b' },
     ],
+    groupsText: `${GROUP}@g.us=chat-group`,
   });
-  assert.deepEqual([...snapshot.group.senders].sort(), [AUTH, PARTNER].sort());
+  assert.deepEqual([...snapshot.groups[0].senders].sort(), [AUTH, PARTNER].sort());
 });
 
 test('resolveConfig reads volatile references', () => {
   const snapshot = resolveConfig({
     enabled: { get: () => true },
     routes: { get: () => [{ jid: AUTH, preset: 'from-live' }] },
-    groupMode: { get: () => 'off' },
+    groupsText: { get: () => `${GROUP}@g.us=live-group|off` },
   });
   assert.equal(snapshot.enabled, true);
   assert.equal(snapshot.routes[0].preset, 'from-live');
-  assert.equal(snapshot.group.mode, 'off');
+  assert.equal(snapshot.groups[0].mode, 'off');
 });
 
 test('routeFor falls back to the default preset and refuses the rest', () => {

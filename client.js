@@ -39,9 +39,11 @@ window.__ModuleLoader__.load({
       routes: 'Routes, one per line: jid=preset',
       routesHint: 'Phone in E.164 or a full JID, then the preset for that person.',
       defaultPreset: 'Fallback preset for an unlisted but allowed JID (empty refuses)',
-      groupJid: 'Authorized group JID',
-      groupPreset: 'Preset for that group',
-      groupMode: 'Group mode',
+      groupJid: 'Authorized group JID (legacy single group)',
+      groupPreset: 'Preset for that group (legacy)',
+      groupMode: 'Group mode (legacy)',
+      groups: 'Authorized groups, one per line: groupJid=preset|mode[|sender,sender]',
+      groupsHint: 'Mode is mention, react, always or off. Empty senders use the routes.',
       groupSenders: 'Group senders, one JID per line (empty uses every route)',
       foreign: 'Other groups',
       context: 'Group messages injected as context',
@@ -95,9 +97,11 @@ window.__ModuleLoader__.load({
       routes: 'Rotas, uma por linha: jid=preset',
       routesHint: 'Numero em E.164 ou JID completo, depois o preset da pessoa.',
       defaultPreset: 'Preset padrao para JID liberado mas sem rota (vazio recusa)',
-      groupJid: 'JID do grupo autorizado',
-      groupPreset: 'Preset desse grupo',
-      groupMode: 'Modo do grupo',
+      groupJid: 'JID do grupo autorizado (grupo unico legado)',
+      groupPreset: 'Preset desse grupo (legado)',
+      groupMode: 'Modo do grupo (legado)',
+      groups: 'Grupos autorizados, um por linha: groupJid=preset|modo[|remetente,remetente]',
+      groupsHint: 'Modo: mention, react, always ou off. Remetentes vazios usam as rotas.',
       groupSenders: 'Remetentes do grupo, um JID por linha (vazio usa as rotas)',
       foreign: 'Outros grupos',
       context: 'Mensagens do grupo injetadas como contexto',
@@ -146,9 +150,7 @@ window.__ModuleLoader__.load({
       { key: 'workspace', path: ['workspace'], kind: 'text', label: 'workspace', wide: true },
       { key: 'routesText', path: ['routesText'], kind: 'area', label: 'routes', hint: 'routesHint' },
       { key: 'defaultDmPreset', path: ['defaultDmPreset'], kind: 'text', label: 'defaultPreset' },
-      { key: 'groupJid', path: ['groupJid'], kind: 'text', label: 'groupJid', wide: true },
-      { key: 'groupPreset', path: ['groupPreset'], kind: 'text', label: 'groupPreset' },
-      { key: 'groupMode', path: ['groupMode'], kind: 'select', label: 'groupMode', options: ['mention', 'react', 'always', 'off'], optionLabels: ['modeMention', 'modeReact', 'modeAlways', 'modeOff'] },
+      { key: 'groupsText', path: ['groupsText'], kind: 'area', label: 'groups', hint: 'groupsHint' },
       { key: 'groupSendersText', path: ['groupSendersText'], kind: 'area', label: 'groupSenders' },
       { key: 'foreignGroups', path: ['foreignGroups'], kind: 'select', label: 'foreign', options: ['leave', 'ignore'], optionLabels: ['leave', 'ignore'] },
       { key: 'groupContextMessages', path: ['groupContextMessages'], kind: 'number', label: 'context', min: 0, max: 200 },
@@ -228,7 +230,11 @@ window.__ModuleLoader__.load({
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.length > 0 && !line.startsWith('#')).length;
-      const group = value.groupJid ? 'group set' : 'no group';
+      const groups = String(value.groupsText || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith('#')).length;
+      const group = groups > 0 ? `${groups} group(s)` : value.groupJid ? 'legacy group set' : 'no group';
       const state = value.enabled === true ? 'enabled' : 'disabled';
       return `${state}, ${routes} route(s), ${group}`;
     }

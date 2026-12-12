@@ -70,8 +70,7 @@ function createDriver(authDir, getSnapshot) {
     getPairingPhone: () => getSnapshot().pairingPhone,
     onInbound: (record) => HOLDER.bridge?.handleInbound(record),
     onGroupJoined: (groupJid) => {
-      const wanted = HOLDER.bridge ? HOLDER.bridge.snapshotGroupJid() : null;
-      if (wanted && groupJid === wanted) return;
+      if (HOLDER.bridge?.isKnownGroup(groupJid)) return;
       log(`added to a group outside the allowlist: ${groupJid}`);
       if (HOLDER.bridge?.shouldLeaveForeignGroups()) {
         void driver.leaveGroup(groupJid).catch((error) => log(`groupLeave failed: ${error instanceof Error ? error.message : String(error)}`));

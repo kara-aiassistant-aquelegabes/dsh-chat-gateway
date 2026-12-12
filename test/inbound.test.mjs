@@ -57,9 +57,13 @@ test('the default preset still applies when no identity matches a route', () => 
 });
 
 test('a group sender may match through any identity', () => {
-  const snapshot = resolveConfig({ routes: [], groupSenders: [PARTNER_PN] });
-  assert.equal(anyGroupSenderAllowed(snapshot, [PARTNER_LID, PARTNER_PN]), true);
-  assert.equal(anyGroupSenderAllowed(snapshot, [PARTNER_LID]), false);
+  const snapshot = resolveConfig({
+    routes: [],
+    groupsText: `${GROUP}@g.us=chat-group|mention|${PARTNER_PN}`,
+  });
+  const group = snapshot.groupByUser.get(GROUP);
+  assert.equal(anyGroupSenderAllowed(group, [PARTNER_LID, PARTNER_PN]), true);
+  assert.equal(anyGroupSenderAllowed(group, [PARTNER_LID]), false);
 });
 
 test('the decision turns a LID message into a turn keyed by the number', () => {

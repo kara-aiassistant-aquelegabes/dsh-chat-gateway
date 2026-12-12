@@ -6,7 +6,7 @@
  * acts on the decision, so the rules stay testable without a socket.
  */
 
-import { anyGroupSenderAllowed, inQuietHours, routeForAny } from './config.js';
+import { anyGroupSenderAllowed, groupFor, inQuietHours, routeForAny } from './config.js';
 
 /** Does the message call this account: mention, reply to it, or typed @number. */
 export function isMention({ text = '', mentioned = [], replyToUser = null, ownUser }) {
@@ -68,11 +68,12 @@ export function decideInbound({
     return { action: 'turn', preset: route.preset, routeUser: route.user, reason: 'authorized direct message', mediaAllowed: true };
   }
 
-  const group = snapshot.group;
-  if (!group.jid || !chats.includes(group.jid.user)) {
-    return { action: group.foreign === 'leave' ? 'leave' : 'ignore', reason: 'group is not authorized' };
+  const policy = snapshot.group;
+  const group = groupFor(snapshot, chats);
+  if (!group) {
+    return { action: policy.foreign === 'leave' ? 'leave' : 'ignore', reason: 'group is not authorized' };
   }
-  if (!anyGroupSenderAllowed(snapshot, senders)) {
+  if (!anyGroupSenderAllowed(group, senders)) {
     return { action: 'ignore', reason: 'sender is not authorized in this group' };
   }
   if (!group.preset) {
@@ -81,23 +82,24 @@ export function decideInbound({
   if (group.mode === 'off') {
     return { action: 'ignore', reason: 'group mode is off' };
   }
-  if (inQuietHours(now, group.quiet) && !(mention && group.quiet.exceptMentions)) {
+  if (inQuietHours(now, policy.quiet) && !(mention && policy.quiet.exceptMentions)) {
     return { action: 'ignore', reason: 'quiet hours' };
   }
-  if (turnsThisHour >= group.maxTurnsPerHour) {
-    return { action: 'ignore', reason: `hourly limit reached (${group.maxTurnsPerHour})` };
+  if (turnsThisHour >= policy.maxTurnsPerHour) {
+    return { action: 'ignore', reason: `hourly limit reached (${policy.maxTurnsPerHour})` };
   }
   if (group.mode === 'mention' && !mention) {
     return { action: 'ignore', reason: 'group mode mention: not addressed' };
   }
-  if (group.mode === 'react' && !matchesReactFilter({ text, mention, keywords: group.reactKeywords })) {
+  if (group.mode === 'react' && !matchesReactFilter({ text, mention, keywords: policy.reactKeywords })) {
     return { action: 'ignore', reason: 'group mode react: filter did not match' };
   }
   return {
     action: 'turn',
     preset: group.preset,
+    groupUser: group.user,
     reason: group.mode === 'react' ? 'group react filter matched' : 'group message addressed to the bot',
     reactOnly: group.mode === 'react',
-    mediaAllowed: group.media,
+    mediaAllowed: policy.media,
   };
 }
