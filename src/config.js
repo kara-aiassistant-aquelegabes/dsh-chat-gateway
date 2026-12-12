@@ -374,3 +374,29 @@ export function routeFor(snapshot, user) {
 export function groupSenderAllowed(snapshot, user) {
   return snapshot.group.senders.has(user);
 }
+
+/**
+ * Route for a sender carrying several identities.
+ *
+ * WhatsApp's linked-identity (LID) addressing means the same person can arrive
+ * as a LID or as the phone-number JID, and sometimes both in one message.
+ * Matching the whole set keeps one route for one person without guessing which
+ * form the server chose this time.
+ */
+export function routeForAny(snapshot, users) {
+  const list = (Array.isArray(users) ? users : [users]).filter((user) => typeof user === 'string' && user.length > 0);
+  for (const user of list) {
+    const route = snapshot.routeByUser.get(user);
+    if (route) return route;
+  }
+  if (snapshot.defaultDmPreset && list.length > 0) {
+    return { kind: 'dm', user: list[0], jid: `${list[0]}@s.whatsapp.net`, preset: snapshot.defaultDmPreset, label: '' };
+  }
+  return null;
+}
+
+/** Whether any identity of a group sender is authorized. */
+export function anyGroupSenderAllowed(snapshot, users) {
+  const list = Array.isArray(users) ? users : [users];
+  return list.some((user) => typeof user === 'string' && snapshot.group.senders.has(user));
+}

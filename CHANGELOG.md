@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.10 — 2026-12-12
+
+- WhatsApp linked-identity (LID) addressing is handled. A message can arrive
+  keyed by a long LID instead of the phone number, with the alternate identity
+  in `remoteJidAlt` / `participantAlt`; the driver now collects every identity
+  the message carries, routes and group senders match against the whole set, and
+  the session is keyed by the number the configuration names. Before this, a
+  route written with a phone number refused a message delivered under a LID.
+- The normalization moved to `src/inbound.js`, free of the socket library, so
+  the identity rules are testable on a runner without Baileys.
+- Five tests cover the LID cases with synthetic identifiers.
+- 71 tests total.
+
 ## 0.1.9 — 2026-12-11
 
 - Pairing by code: a new `pairingPhone` field takes the own number of the

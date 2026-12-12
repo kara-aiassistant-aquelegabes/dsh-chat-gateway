@@ -27,67 +27,15 @@ import { extname, join } from 'node:path';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 
+import { extractMentions, identitiesOf, normalizeInbound, userFromJid } from '../inbound.js';
+
+export { normalizeInbound, identitiesOf, userFromJid };
+
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const RECONNECT_MIN_MS = 3000;
 const RECONNECT_MAX_MS = 60_000;
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 
-/** Digits-only account id from any JID. */
-export function userFromJid(jid) {
-  return String(jid ?? '').split('@')[0].split(':')[0];
-}
-
-/** Extract the message text from every shape WhatsApp uses for plain text. */
-export function extractText(message) {
-  if (!message) return '';
-  if (typeof message.conversation === 'string') return message.conversation;
-  const extended = message.extendedTextMessage?.text;
-  if (typeof extended === 'string') return extended;
-  const caption = message.imageMessage?.caption ?? message.videoMessage?.caption ?? message.documentMessage?.caption;
-  return typeof caption === 'string' ? caption : '';
-}
-
-/** Mentioned account ids from the context info. */
-export function extractMentions(message) {
-  const mentioned = message?.extendedTextMessage?.contextInfo?.mentionedJid ?? [];
-  return Array.isArray(mentioned) ? mentioned.map(userFromJid) : [];
-}
-
-/** Account id of the message this one replies to, when it is a reply. */
-export function extractReplyUser(message) {
-  const participant = message?.extendedTextMessage?.contextInfo?.participant;
-  return participant ? userFromJid(participant) : null;
-}
-
-/**
- * Normalize one Baileys message into the record the bridge consumes.
- * @returns normalized record, or null when the message carries nothing we use.
- */
-export function normalizeInbound(raw) {
-  if (!raw?.message) return null;
-  if (raw.key?.fromMe) return null;
-  const chatJid = raw.key?.remoteJid;
-  if (!chatJid || chatJid === 'status@broadcast') return null;
-  const group = isJidGroup(chatJid);
-  const senderJid = group ? raw.key?.participant : chatJid;
-  if (!senderJid) return null;
-  const text = extractText(raw.message);
-  const image = raw.message.imageMessage;
-  if (!text && !image) return null;
-  return {
-    chatJid,
-    group,
-    chatUser: userFromJid(chatJid),
-    senderJid,
-    senderUser: userFromJid(senderJid),
-    text,
-    mentioned: extractMentions(raw.message),
-    replyToUser: extractReplyUser(raw.message),
-    image: image ? { mime: image.mimetype ?? 'image/jpeg' } : null,
-    key: raw.key,
-    raw,
-  };
-}
 
 /**
  * Create the WhatsApp driver.

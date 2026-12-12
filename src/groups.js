@@ -6,7 +6,7 @@
  * acts on the decision, so the rules stay testable without a socket.
  */
 
-import { groupSenderAllowed, inQuietHours, routeFor } from './config.js';
+import { anyGroupSenderAllowed, inQuietHours, routeForAny } from './config.js';
 
 /** Does the message call this account: mention, reply to it, or typed @number. */
 export function isMention({ text = '', mentioned = [], replyToUser = null, ownUser }) {
@@ -47,6 +47,8 @@ export function decideInbound({
   kind,
   chatUser,
   senderUser,
+  chatIdentities,
+  senderIdentities,
   ownUser,
   text = '',
   mentioned = [],
@@ -55,20 +57,22 @@ export function decideInbound({
   turnsThisHour = 0,
 }) {
   const mention = isMention({ text, mentioned, replyToUser, ownUser });
+  const senders = Array.isArray(senderIdentities) && senderIdentities.length > 0 ? senderIdentities : [senderUser];
+  const chats = Array.isArray(chatIdentities) && chatIdentities.length > 0 ? chatIdentities : [chatUser];
 
   if (kind === 'dm') {
-    const route = routeFor(snapshot, senderUser);
+    const route = routeForAny(snapshot, senders);
     if (!route) {
       return { action: snapshot.strangers === 'ignore' ? 'ignore' : 'refuse', reason: 'sender is not authorized' };
     }
-    return { action: 'turn', preset: route.preset, reason: 'authorized direct message', mediaAllowed: true };
+    return { action: 'turn', preset: route.preset, routeUser: route.user, reason: 'authorized direct message', mediaAllowed: true };
   }
 
   const group = snapshot.group;
-  if (!group.jid || group.jid.user !== chatUser) {
+  if (!group.jid || !chats.includes(group.jid.user)) {
     return { action: group.foreign === 'leave' ? 'leave' : 'ignore', reason: 'group is not authorized' };
   }
-  if (!groupSenderAllowed(snapshot, senderUser)) {
+  if (!anyGroupSenderAllowed(snapshot, senders)) {
     return { action: 'ignore', reason: 'sender is not authorized in this group' };
   }
   if (!group.preset) {

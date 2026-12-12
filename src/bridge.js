@@ -8,6 +8,7 @@
  */
 
 import { dirname, join } from 'node:path';
+import { anyGroupSenderAllowed, routeForAny } from './config.js';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
@@ -135,22 +136,29 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const snapshot = getSnapshot();
     if (!snapshot.enabled) return;
 
-    const sessionId = record.group ? groupSessionId(record.chatUser) : dmSessionId(record.senderUser);
     const kind = record.group ? 'group' : 'dm';
+    const senderIdentities = record.senderIdentities ?? [record.senderUser];
+    const chatIdentities = record.chatIdentities ?? [record.chatUser];
+    // The session is keyed by the canonical identity the configuration names, so
+    // a person keeps one conversation whichever addressing form arrived.
+    const canonicalUser = record.group
+      ? snapshot.group.jid?.user ?? record.chatUser
+      : routeForAny(snapshot, senderIdentities)?.user ?? record.senderUser;
+    const sessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
     lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
 
     const command = parseCommand(record.text);
     const isAuthorizedSender = record.group
-      ? snapshot.group.senders.has(record.senderUser)
-      : Boolean(snapshot.routeByUser.get(record.senderUser) || snapshot.defaultDmPreset);
+      ? anyGroupSenderAllowed(snapshot, senderIdentities)
+      : Boolean(routeForAny(snapshot, senderIdentities) || snapshot.defaultDmPreset);
     if (command && isAuthorizedSender) {
       await handleCommand(record, sessionId, command, snapshot);
       return;
     }
 
     if (isPaused(stateFile())) {
-      if (!record.group && !pausedNotice.has(record.chatUser)) {
-        pausedNotice.add(record.chatUser);
+      if (!record.group && !pausedNotice.has(canonicalUser)) {
+        pausedNotice.add(canonicalUser);
         await send(record.chatJid, PAUSED);
       }
       log(`${kind} ${record.chatJid} ignored: channel paused`);
@@ -162,6 +170,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       kind,
       chatUser: record.chatUser,
       senderUser: record.senderUser,
+      chatIdentities,
+      senderIdentities,
       ownUser: driver.status().ownUser ?? '',
       text: record.text,
       mentioned: record.mentioned,
@@ -210,11 +220,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     };
     const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks });
 
-    const context = record.group ? groupContext(record.chatUser, snapshot.group.contextMessages) : '';
+    const context = record.group ? groupContext(canonicalUser, snapshot.group.contextMessages) : '';
     const body = `${context}${record.text}`.trim() || record.text;
     const message = await runtime.buildUserMessage(body, record.media);
     agent.followup(message);
-    if (record.group) remember(record.chatUser, record.senderUser, record.text, snapshot.group.contextMessages);
+    if (record.group) remember(canonicalUser, record.senderUser, record.text, snapshot.group.contextMessages);
     log(`${kind} turn started: session=${sessionId} preset=${decision.preset}`);
   }
 
