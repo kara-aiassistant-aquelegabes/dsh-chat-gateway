@@ -86,6 +86,26 @@ window.__ModuleLoader__.load({
 
     const LOCALE_IDS = ['en', 'pt-BR', 'es'];
 
+    /**
+     * Every placeholder a canned reply may use, with what the gateway puts in it.
+     * The Messages tab lists this table, so the page shows the whole vocabulary
+     * instead of forcing the operator to open the README.
+     */
+    const VARIABLES = [
+      { name: 'connected_status', en: 'connection state, yes or no', 'pt-BR': 'estado da conexao, sim ou nao', es: 'estado de la conexion, si o no' },
+      { name: 'owned_number', en: 'the channel number, always masked to the last four digits', 'pt-BR': 'o numero do canal, sempre mascarado nos quatro ultimos digitos', es: 'el numero del canal, siempre enmascarado a los cuatro ultimos digitos' },
+      { name: 'preset', en: 'the preset this chat runs', 'pt-BR': 'o preset deste chat', es: 'el preset de este chat' },
+      { name: 'session', en: 'the session id', 'pt-BR': 'o id da sessao', es: 'el id de la sesion' },
+      { name: 'chat', en: 'the chat identifier', 'pt-BR': 'o identificador do chat', es: 'el identificador del chat' },
+      { name: 'command', en: 'the command the person typed', 'pt-BR': 'o comando que a pessoa digitou', es: 'el comando que escribio la persona' },
+      { name: 'path', en: 'the path given to /send', 'pt-BR': 'o caminho dado ao /send', es: 'la ruta dada a /send' },
+      { name: 'error', en: 'the error message when a send fails', 'pt-BR': 'a mensagem de erro quando o envio falha', es: 'el mensaje de error cuando el envio falla' },
+      { name: 'reason', en: 'why a turn or a model change was refused', 'pt-BR': 'por que um turno ou troca de modelo foi recusado', es: 'por que se rechazo un turno o un cambio de modelo' },
+      { name: 'model', en: 'the model chosen by /model', 'pt-BR': 'o modelo escolhido no /model', es: 'el modelo elegido en /model' },
+      { name: 'active', en: 'the model the chat is using', 'pt-BR': 'o modelo que o chat esta usando', es: 'el modelo que usa el chat' },
+      { name: 'models', en: 'the numbered list of allowed models', 'pt-BR': 'a lista numerada de modelos permitidos', es: 'la lista numerada de modelos permitidos' },
+    ];
+
     /** Whether a stored text is empty or still one of the shipped defaults. */
     function isDefaultText(messageKey, text) {
       const value = String(text ?? '').trim();
@@ -153,7 +173,9 @@ window.__ModuleLoader__.load({
       messageModelChanged: 'Text returned when /model switches the chat',
       messageModelError: 'Text returned when /model refuses',
       messageTurnFailed: 'Text sent when a turn cannot start',
-      messagesHint: 'Every field accepts the variables listed in the README, written as %name%.',
+      messagesHint: 'Every field accepts the variables listed below, written as %name%.',
+      varsTitle: 'Available variables',
+      varsHint: 'Write them as %name% inside any reply. A name that does not exist stays as written, so a typo shows up in the chat.',
       modelsTitle: 'Allowed models',
       modelsLoading: 'Reading the model catalog from the host...',
       modelsUnavailable: 'The model catalog is not available; type the ids instead.',
@@ -234,7 +256,9 @@ window.__ModuleLoader__.load({
       messageModelChanged: 'Texto devolvido quando o /model troca o modelo do chat',
       messageModelError: 'Texto devolvido quando o /model recusa',
       messageTurnFailed: 'Texto enviado quando um turno nao inicia',
-      messagesHint: 'Todo campo aceita as variaveis listadas no README, escritas como %nome%.',
+      messagesHint: 'Todo campo aceita as variaveis listadas abaixo, escritas como %nome%.',
+      varsTitle: 'Variaveis disponiveis',
+      varsHint: 'Escreva como %nome% dentro de qualquer mensagem. Um nome que nao existe fica literal, entao erro de digitacao aparece no chat.',
       modelsTitle: 'Modelos permitidos',
       modelsLoading: 'Lendo o catalogo de modelos do host...',
       modelsUnavailable: 'O catalogo de modelos nao esta disponivel; digite os ids.',
@@ -315,7 +339,9 @@ window.__ModuleLoader__.load({
       messageModelChanged: 'Texto devuelto cuando /model cambia el chat',
       messageModelError: 'Texto devuelto cuando /model rechaza',
       messageTurnFailed: 'Texto enviado cuando un turno no arranca',
-      messagesHint: 'Cada campo acepta las variables del README, escritas como %nombre%.',
+      messagesHint: 'Cada campo acepta las variables listadas abajo, escritas como %nombre%.',
+      varsTitle: 'Variables disponibles',
+      varsHint: 'Escríbelas como %nombre% dentro de cualquier mensaje. Un nombre que no existe queda literal, así que una errata se ve en el chat.',
       modelsTitle: 'Modelos permitidos',
       modelsLoading: 'Leyendo el catálogo de modelos del host...',
       modelsUnavailable: 'El catálogo de modelos no está disponible; escribe los ids.',
@@ -411,6 +437,10 @@ window.__ModuleLoader__.load({
       tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', paddingBottom: '2px' },
       panel: { display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '6px' },
       checklist: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto', paddingRight: '4px' },
+      varsList: { display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '2px' },
+      varsRow: { display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap' },
+      varsName: { fontFamily: 'monospace', fontSize: '12px' },
+      varsDoc: { fontSize: '12px', opacity: 0.7 },
       tab: {
         font: 'inherit',
         fontSize: '13px',
@@ -682,6 +712,33 @@ window.__ModuleLoader__.load({
         );
       }
 
+      /**
+       * Documentation block for the Messages tab: every placeholder the replies
+       * accept, in one list. No hooks here on purpose, so mounting it with the
+       * tab cannot disturb the page render order.
+       */
+      function VariablesPanel({ tr: panelTr, locale: panelLocale }) {
+        const lang = LOCALE_IDS.includes(panelLocale) ? panelLocale : 'pt-BR';
+        return h(
+          'div',
+          { style: styles.row },
+          h('span', { style: styles.label }, panelTr('varsTitle')),
+          h('span', { style: styles.note }, panelTr('varsHint')),
+          h(
+            'div',
+            { style: styles.varsList },
+            ...VARIABLES.map((entry) =>
+              h(
+                'span',
+                { key: entry.name, style: styles.varsRow },
+                h('code', { style: styles.varsName }, `%${entry.name}%`),
+                h('span', { style: styles.varsDoc }, entry[lang] ?? entry.en),
+              ),
+            ),
+          ),
+        );
+      }
+
       const [activeTab, setActiveTab] = React.useState('channel');
       // The page labels follow the DSH interface language. The `locale` field
       // governs the canned replies only, so a Portuguese interface can drive an
@@ -725,6 +782,7 @@ window.__ModuleLoader__.load({
         activeTab === 'channel'
           ? h(ModelsBlock, { draft, setDraft, setStatus, editable, tr, control })
           : null,
+        activeTab === 'messages' ? h(VariablesPanel, { tr, locale: draft.locale }) : null,
         activeTab === 'limits' ? h('p', { style: styles.note }, tr('limitsHint')) : null,
         h(
           'div',
@@ -760,7 +818,7 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale'],
       apply,
       messageDefaults: MESSAGE_DEFAULTS,
-      helpers: { isDefaultText, defaultText, LOCALE_IDS, fields: FIELDS },
+      helpers: { isDefaultText, defaultText, LOCALE_IDS, fields: FIELDS, variables: VARIABLES },
     };
   },
 });

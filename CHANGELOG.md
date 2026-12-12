@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.28 — 2026-12-12
+
+- The Messages tab now carries a section listing every placeholder a reply may
+  use, with what the gateway puts in each one, instead of only a per-field hint.
+  The twelve names are `%connected_status%`, `%owned_number%`, `%preset%`,
+  `%session%`, `%chat%`, `%command%`, `%path%`, `%error%`, `%reason%`, `%model%`,
+  `%active%` and `%models%`, documented in the three languages.
+- The per-field hint stays, so a single field still shows what it accepts.
+- 102 tests, including one that the table covers the twelve names in the three
+  languages.
+
 ## 0.1.27 — 2026-12-12
 
 - Fixed the page going blank when switching tabs. The model block was a helper

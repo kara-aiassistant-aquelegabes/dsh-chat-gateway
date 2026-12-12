@@ -232,3 +232,18 @@ test('every reply field declares the variables it accepts', () => {
     assert.ok(ping.vars.includes(name), name);
   }
 });
+
+test('the variables section documents every placeholder in three languages', () => {
+  const { module } = loadClient();
+  const variables = module.helpers.variables;
+  assert.equal(variables.length, 12);
+  const names = variables.map((entry) => entry.name);
+  for (const name of ['connected_status', 'owned_number', 'preset', 'session', 'chat', 'command', 'path', 'error', 'reason', 'model', 'active', 'models']) {
+    assert.ok(names.includes(name), name);
+  }
+  for (const entry of variables) {
+    for (const locale of ['en', 'pt-BR', 'es']) {
+      assert.ok(String(entry[locale] ?? '').length > 0, `${entry.name}/${locale}`);
+    }
+  }
+});
