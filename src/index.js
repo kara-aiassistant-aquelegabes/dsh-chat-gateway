@@ -200,13 +200,17 @@ export function apply(ctx, rawConfig = {}) {
 
   // The runtime and bridge are cheap and must exist before the driver can
   // deliver anything; they are rebuilt per plugin instance.
+  //
+  // The session cwd has to be the workspace path the tab is registered with: the
+  // host validates a session against a workspace by comparing the stored cwd with
+  // the workspace path, so running in `/app/data` and grouping under
+  // `/app/data/whatsapp` is refused with "its cwd resolves to '/app/data'".
+  const sessionRoot = initial.sessionGroup || initial.workspace || undefined;
   HOLDER.runtime = createRuntime(ctx, {
-    cwd: initial.workspace || undefined,
+    cwd: sessionRoot,
     sessionPrefix: 'chat',
     log,
-    // The tab the chat sessions land in: its own field, falling back to the
-    // working directory they already run in.
-    workspacePath: initial.sessionGroup || initial.workspace || undefined,
+    workspacePath: sessionRoot,
   });
   HOLDER.bridge = createBridge({
     getSnapshot,

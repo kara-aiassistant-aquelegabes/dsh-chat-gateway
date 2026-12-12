@@ -11,6 +11,7 @@
  * calling agent scope.
  */
 
+import { mkdirSync } from 'node:fs';
 import { installModelSelection } from '@deepseek-ai/dsh-agent';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';

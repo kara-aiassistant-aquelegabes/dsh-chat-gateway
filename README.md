@@ -54,7 +54,7 @@ restart is needed.
 | `pairingReset` | Turn on to discard the credential and pair again. Turn off afterwards. |
 | `pairingPhone` | Own number of the linked account, used for the pairing code. |
 | `workspace` | Working directory the chat sessions run in. |
-| `sessionGroup` | Absolute path of the workspace tab the sessions land in. Empty uses `workspace`. |
+| `sessionGroup` | Absolute path of the workspace tab the sessions land in. Empty uses `workspace`. The sessions run in that directory too: the host validates a session against a workspace by comparing the stored cwd with the workspace path, so running in one directory and grouping under another is refused. |
 | `routesText` | Authorized people, one `jid=preset[\|label]` per line. |
 | `defaultDmPreset` | Preset for an authorized JID with no route. Empty refuses the sender. |
 | `strangers` | `refuse` (answer with the refusal line) or `ignore` (say nothing). |
@@ -195,8 +195,9 @@ the agent and rotates the id, which is what makes a second session appear in the
 DSH session list.
 
 Each session is attached to the workspace tab named by `sessionGroup`, created
-when that path is not registered yet. A failure to attach is logged and never
-blocks the turn.
+when that path is not registered yet. The session runs in that directory, because
+the host validates a session against a workspace by comparing the stored cwd with
+the workspace path. A failure to attach is logged and never blocks the turn.
 
 A stored session whose write handle is stuck (usually left by a crash mid-turn)
 cannot be reopened, so the chat continues on `...#2`, `...#3` after the error is

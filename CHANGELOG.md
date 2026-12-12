@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.33 — 2026-12-12
+
+- The chat sessions run in the workspace tab's directory. The host attaches a
+  session to a workspace only when the stored cwd equals the workspace path, so
+  running in `/app/data` while grouping under `/app/data/whatsapp` was refused with
+  `its cwd resolves to '/app/data'`. `sessionGroup` now sets both.
+- `mkdirSync` is actually imported: the previous release called it without the
+  import and logged `mkdirSync is not defined` on every attach.
+- The README documents the cwd rule, since it explains why the tab path and the
+  working directory have to agree.
+
 ## 0.1.32 — 2026-12-12
 
 - Fixed the workspace tab being ignored. The host registers the service as
