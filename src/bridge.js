@@ -13,6 +13,7 @@ import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
 import { renderTemplate } from './messages.js';
+import { sessionTitleText } from './titles.js';
 import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
 import { acquireTurn, countTurns, isPaused, setPaused } from './state.js';
 import { chunkText, maskPhone, plainForChat, splitSections } from './text.js';
@@ -295,7 +296,10 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       allowed: snapshot.allowedModels ?? [],
       hostDefault: runtime.hostDefault?.() ?? null,
     });
-    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection }).catch(async (error) => {
+    // The session is named from the date, the chat and its id, so the session
+    // list shows which conversation each one is instead of the first message.
+    const title = sessionTitleText({ jid: record.chatJid, sessionId });
+    const agent = await runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection, title }).catch(async (error) => {
       // A failure here used to reject out of the driver callback and take the
       // whole Web process down with "fatal load failure". It is one chat's
       // problem: log it, tell the chat, keep the channel alive.

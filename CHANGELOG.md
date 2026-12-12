@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.34 — 2026-12-12
+
+- A new session is named when it is created, instead of inheriting the first
+  message as its title. The title is `{date}_{chat jid}_{session id}`, with the
+  date in `America/Sao_Paulo`, through the host's `sessionTitle` service. Only a
+  freshly created session is renamed, so a title set by hand in the session list
+  survives a resume.
+- `resume ... not found` stopped reading as a failure: a rotated id has no stored
+  session yet, and that is the normal path, so it now logs `does not exist yet;
+  creating it` and only real errors keep the failure wording.
+- New `src/titles.js` with the date and title helpers, and three tests including
+  the Sao Paulo midnight boundary.
+
 ## 0.1.33 — 2026-12-12
 
 - The chat sessions run in the workspace tab's directory. The host attaches a

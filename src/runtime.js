@@ -145,7 +145,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return creation;
   }
 
-  async function createAgentEntry(sessionId, { preset, label, kind, hooks, selection: wanted }) {
+  async function createAgentEntry(sessionId, { preset, label, kind, hooks, selection: wanted, title }) {
     const selection = wanted?.provider && wanted?.model ? { provider: wanted.provider, model: wanted.model } : hostDefault();
     const agentOptions = selection ? { provider: selection.provider, model: selection.model } : undefined;
     selectionRef.current = selection ?? undefined;
@@ -198,6 +198,9 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     // logged because the previous version swallowed them and then failed on
     // create with "session already exists", which took the whole process down.
     const CONFLICT = /already owned|already exists/i;
+    const MISSING = /not found|no stored|does not exist/i;
+    /** Whether the handle below came from a create rather than a resume. */
+    let createdNow = false;
 
     /** One attempt to open an agent on an exact session id. */
     async function openAgent(id) {
@@ -205,11 +208,18 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
         return await ctx.agents.resume({ resumeSessionId: SessionId(id), agentOptions, setup });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        log(`resume ${id} failed: ${message}`);
-        if (CONFLICT.test(message)) throw error;
+        if (CONFLICT.test(message)) {
+          log(`resume ${id} failed: ${message}`);
+          throw error;
+        }
+        // A rotated id has no stored session yet, which is the normal path, not a
+        // failure worth a scary line.
+        log(MISSING.test(message) ? `session ${id} does not exist yet; creating it` : `resume ${id} failed: ${message}`);
       }
       try {
-        return await ctx.agents.create({ sessionId: SessionId(id), meta, agentOptions, setup });
+        const created = await ctx.agents.create({ sessionId: SessionId(id), meta, agentOptions, setup });
+        createdNow = true;
+        return created;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         log(`create ${id} failed: ${message}`);
@@ -255,6 +265,11 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       log(`agent error on ${sessionId}: ${reason instanceof Error ? reason.message : String(reason)}`);
     });
 
+    // Name the session before the first message settles a title from its text.
+    // Only on create: renaming a resumed session would overwrite a title the
+    // operator set by hand in the session list.
+    if (createdNow && title) renameSession(handle.agent, title);
+
     // Put the session in its workspace tab. DSH groups the session list by
     // Workspace, and a session created in-process belongs to none, so it would
     // sit in "ungrouped" until somebody dragged it by hand.
@@ -279,6 +294,25 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
    * workspace when that path is not registered yet. A failure here is cosmetic,
    * so it is logged and never thrown.
    */
+  /**
+   * Give a freshly created session its explicit title.
+   *
+   * DSH names a session from its first user message, so a chat starting with "oi"
+   * would be listed as "oi". The title service pins an explicit title instead. A
+   * failure here is cosmetic and never blocks the turn.
+   */
+  function renameSession(agent, text) {
+    const service = get('sessionTitle');
+    const session = agent?.session;
+    if (!service?.rename || !session) return;
+    try {
+      service.rename(session, text);
+      log(`session ${session.id} named "${text}"`);
+    } catch (error) {
+      log(`session ${session.id} could not be renamed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   async function attachWorkspace(sessionId) {
     const target = String(workspacePath ?? '').trim();
     if (!target) {

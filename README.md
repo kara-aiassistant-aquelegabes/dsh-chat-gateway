@@ -194,6 +194,11 @@ effect on the next `/new`. `/new` also ends the conversation for real: it dispos
 the agent and rotates the id, which is what makes a second session appear in the
 DSH session list.
 
+A session is named when it is created, as `{date}_{chat jid}_{session id}`, with the
+date in `America/Sao_Paulo`. Without that, DSH would name it after the first
+message, so a chat starting with "oi" would list as "oi". A resumed session keeps
+its title, which is what lets an operator rename it by hand and keep the name.
+
 Each session is attached to the workspace tab named by `sessionGroup`, created
 when that path is not registered yet. The session runs in that directory, because
 the host validates a session against a workspace by comparing the stored cwd with
