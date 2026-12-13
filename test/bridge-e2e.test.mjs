@@ -54,6 +54,8 @@ function harness(overrides = {}, options = {}) {
   const pluginServices = {
     agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
     attachments: { saveImage: async () => ({ id: 'attachment-1' }) },
+    // The archive set the Web interface writes when a session is hidden.
+    workspaceRegistry: { archivedSessionIds: [] },
     sessionPersistence: {
       list: async () => storedSessions.map((header) => ({ header })),
       stat: async (id) => {
@@ -180,6 +182,7 @@ function harness(overrides = {}, options = {}) {
     listeners,
     liveAgents,
     storedSessions,
+    services: pluginServices,
     deleted,
     authDir,
     cleanup,
@@ -910,6 +913,29 @@ t('a binding works when the session group differs from the configured workspace'
 
     assert.match(h.sent.at(-1).text, new RegExp(`Sessão alterada para ${own}`));
     assert.doesNotMatch(h.logs.join('\n'), /refused/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/sessions leaves out a session archived in the interface', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    const live = 'session-live0001-aaaa';
+    const archived = 'session-hidden02-bbbb';
+    h.storedSessions.push({ id: live, createdAt: Date.now(), cwd: '/app/data' });
+    h.storedSessions.push({ id: archived, createdAt: Date.now() - 1000, cwd: '/app/data' });
+    h.services.workspaceRegistry.archivedSessionIds = [archived];
+
+    await h.bridge.handleInbound(dm(AUTH, '/sessions'));
+    const text = h.sent.at(-1).text;
+
+    assert.match(text, /live0001/, 'the visible session is listed');
+    assert.doesNotMatch(text, /hidden02/, 'an archived session is not listed');
+
+    // And it cannot be bound by id either: the operator hid it on purpose.
+    await h.bridge.handleInbound(dm(AUTH, `/set-session ${archived}`));
+    assert.match(h.sent.at(-1).text, /Não encontrei a sessão session-hidden02-bbbb/);
   } finally {
     h.cleanup();
   }

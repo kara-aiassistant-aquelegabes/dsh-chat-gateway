@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3 — 2026-12-13
+
+- `/sessions` and `/set-session` no longer offer a session archived in the Web
+  interface. The archive set is registry-global, read from `workspaceRegistry` on every
+  call, so unarchiving takes effect without a restart. An archived id given to
+  `/set-session` is answered as unknown, the same way the interface stops showing it.
+- 181 tests, including an archived session that is neither listed nor bound.
+
 ## 0.4.2 — 2026-12-13
 
 - Fixed a live bug: `/set-session` refused every real session with "could not find that

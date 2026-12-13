@@ -278,11 +278,14 @@ some other session.
 
 The list only carries what this operator may open: sessions whose stored working
 directory is the one the gateway runs in (`sessionGroup` when it is set, `workspace`
-otherwise), without subagent children or fork seeds, and without the direct sessions of
-another authorized person. That directory is the whole rule: a session created elsewhere
-is answered as unknown instead of failing later with the host's workspace refusal, and
-comparing against `workspace` alone refuses every chat session of an install that groups
-them in a subfolder. The binding is stored in `state.json`, so it survives a restart.
+otherwise), without subagent children, fork seeds or sessions archived in the Web
+interface, and without the direct sessions of another authorized person. That directory
+is the whole rule: a session created elsewhere is answered as unknown instead of failing
+later with the host's workspace refusal, and comparing against `workspace` alone refuses
+every chat session of an install that groups them in a subfolder. An archived session is
+answered the same way, because the operator hid it from every grouping surface on purpose.
+The archive set is read from the workspace registry on each call, so unarchiving takes
+effect without a restart. The binding is stored in `state.json`, so it survives a restart.
 
 A session bound this way keeps its own prompt. It answers with the whole reply, in the
 style of the interface it was created for, because the channel note is a section of the

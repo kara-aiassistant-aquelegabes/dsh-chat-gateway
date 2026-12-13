@@ -136,6 +136,20 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return cwd ?? process.cwd();
   }
 
+  /**
+   * Sessions archived in the Web interface.
+   *
+   * The archive set is registry-global and means "hidden from every grouping
+   * surface", so a chat offering one of those as a binding would contradict the
+   * interface the operator already used to hide it. Reading the getter per call
+   * keeps the filter current without a subscription.
+   */
+  function archivedSessions() {
+    const registry = get('workspaceRegistry');
+    const list = registry?.archivedSessionIds;
+    return new Set((Array.isArray(list) ? list : []).map((id) => String(id)));
+  }
+
   /** Title DSH shows for a live session, when there is one. */
   function titleOf(agent) {
     if (!agent?.session) return '';
@@ -152,8 +166,9 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
    *
    * The store is workspace-scoped and a session carries the cwd it was created
    * with, so anything from another directory is dropped here instead of failing
-   * at the first message. Subagent children and fork seeds are left out: a chat
-   * bound to one of those would be talking to a fragment.
+   * at the first message. Subagent children, fork seeds and sessions the operator
+   * archived in the interface are left out: a chat bound to one of those would be
+   * talking to a fragment or to something already hidden on purpose.
    *
    * @param {{ limit?: number }} [options]
    * @returns {Promise<{id: string, createdAt: number, alive: boolean, title: string}[]>}
@@ -169,6 +184,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       return [];
     }
     const wanted = resolve(sessionWorkspace());
+    const archived = archivedSessions();
     const rows = [];
     for (const snapshot of snapshots) {
       const header = snapshot?.header ?? {};
@@ -177,6 +193,7 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       if (header.cwd && resolve(String(header.cwd)) !== wanted) continue;
       if (header.origin === 'subagent') continue;
       if (header.isSeeded) continue;
+      if (archived.has(id)) continue;
       const agent = ctx.agents?.get?.(SessionId(id)) ?? null;
       rows.push({ id, createdAt: Number(header.createdAt) || 0, alive: Boolean(agent), title: titleOf(agent) });
     }
@@ -191,7 +208,9 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
    * A session carries the working directory it was created in, and the gateway
    * can only open one from the directory it runs in (`sessionGroup` when set,
    * `workspace` otherwise). Anything else is answered as unknown here, instead
-   * of failing at the first message with the host's workspace refusal.
+   * of failing at the first message with the host's workspace refusal. An
+   * archived session is answered the same way: the operator hid it from every
+   * grouping surface, so a chat must not bring it back.
    */
   async function statSession(id) {
     const persistence = get('sessionPersistence');
@@ -201,7 +220,9 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       if (!snapshot?.header) return null;
       const stored = snapshot.header.cwd ?? null;
       if (stored && resolve(String(stored)) !== resolve(sessionWorkspace())) return null;
-      return { id: String(snapshot.header.id ?? id), cwd: stored };
+      const settled = String(snapshot.header.id ?? id);
+      if (archivedSessions().has(settled)) return null;
+      return { id: settled, cwd: stored };
     } catch {
       return null;
     }
