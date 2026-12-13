@@ -51,6 +51,9 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
   let socket = null;
   let connected = false;
   let ownUser = null;
+  // The same account answers to a phone number and to a linked identity, and a
+  // mention inside a LID-addressed group carries the LID. Both are the bot.
+  let ownLid = null;
   let reconnectTimer = null;
   let reconnectDelay = RECONNECT_MIN_MS;
   let stopped = false;
@@ -170,8 +173,9 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
         connected = true;
         reconnectDelay = RECONNECT_MIN_MS;
         ownUser = userFromJid(created.user?.id ?? '');
+        ownLid = userFromJid(created.user?.lid ?? '');
         clearQrFile();
-        log(`connected as ${ownUser || '(unknown)'}`);
+        log(`connected as ${ownUser || '(unknown)'}${ownLid ? ` (lid ${ownLid})` : ''}`);
       }
       if (update.connection === 'close') {
         connected = false;
@@ -210,7 +214,8 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     created.ev.on('groups.upsert', reportJoins);
     created.ev.on('group-participants.update', (update) => {
       const added = update?.action === 'add' && Array.isArray(update.participants);
-      if (added && update.participants.some((participant) => userFromJid(participant) === ownUser)) {
+      const own = [ownUser, ownLid].filter(Boolean);
+      if (added && update.participants.some((participant) => own.includes(userFromJid(participant)))) {
         onGroupJoined?.(update.id);
       }
     });
@@ -306,6 +311,14 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     sendFile,
     leaveGroup,
     resetCredential,
-    status: () => ({ connected, ownUser, pairing: qrText !== null || pairingCodeText !== null, qr: qrText, code: pairingCodeText }),
+    status: () => ({
+      connected,
+      ownUser,
+      ownLid,
+      ownIdentities: [ownUser, ownLid].filter(Boolean),
+      pairing: qrText !== null || pairingCodeText !== null,
+      qr: qrText,
+      code: pairingCodeText,
+    }),
   };
 }

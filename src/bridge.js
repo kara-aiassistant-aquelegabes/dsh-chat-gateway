@@ -313,6 +313,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       return;
     }
 
+    const status = driver.status();
     const decision = decideInbound({
       snapshot,
       kind,
@@ -320,7 +321,8 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       senderUser: record.senderUser,
       chatIdentities,
       senderIdentities,
-      ownUser: driver.status().ownUser ?? '',
+      ownUser: status.ownUser ?? '',
+      ownIdentities: status.ownIdentities ?? [],
       text: record.text,
       mentioned: record.mentioned,
       replyToUser: record.replyToUser,
@@ -346,7 +348,14 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       return;
     }
     if (decision.action === 'ignore') {
-      log(`${kind} ${record.chatJid} ignored: ${decision.reason}`);
+      // The mention fields are the difference between "the message carried no
+      // mention" and "the mention used an identity the bot did not recognise",
+      // which is exactly what the quiet-hours miss needed and nobody could see.
+      const detail =
+        decision.mention === undefined
+          ? ''
+          : ` (mention=${decision.mention}, mentioned=${decision.mentionedCount ?? 0}, own=${(status.ownIdentities ?? []).join('|') || 'unknown'})`;
+      log(`${kind} ${record.chatJid} ignored: ${decision.reason}${detail}`);
       return;
     }
 

@@ -8,13 +8,30 @@
 
 import { anyGroupSenderAllowed, groupFor, inQuietHours, routeForAny } from './config.js';
 
+/**
+ * Every identity this account answers to, deduplicated.
+ *
+ * WhatsApp addresses the same account by phone number and by linked identity,
+ * and a mention in a LID-addressed group carries the LID. Comparing only the
+ * phone number made the bot miss its own mention there: the message fell through
+ * the silence window and the group's mention mode.
+ */
+export function ownIdentitiesOf(ownUser, ownIdentities = []) {
+  const own = [];
+  for (const value of [ownUser, ...(Array.isArray(ownIdentities) ? ownIdentities : [ownIdentities])]) {
+    const id = String(value ?? '').trim();
+    if (id && !own.includes(id)) own.push(id);
+  }
+  return own;
+}
+
 /** Does the message call this account: mention, reply to it, or typed @number. */
-export function isMention({ text = '', mentioned = [], replyToUser = null, ownUser }) {
-  if (!ownUser) return false;
-  if (mentioned.includes(ownUser)) return true;
-  if (replyToUser && replyToUser === ownUser) return true;
-  const pattern = new RegExp(`(^|[^0-9])@?${ownUser}(?![0-9])`);
-  return pattern.test(text);
+export function isMention({ text = '', mentioned = [], replyToUser = null, ownUser, ownIdentities = [] }) {
+  const own = ownIdentitiesOf(ownUser, ownIdentities);
+  if (own.length === 0) return false;
+  const seen = [...(Array.isArray(mentioned) ? mentioned : []), replyToUser].filter((value) => typeof value === 'string');
+  if (own.some((id) => seen.includes(id))) return true;
+  return own.some((id) => new RegExp(`(^|[^0-9])@?${id}(?![0-9])`).test(text));
 }
 
 /** Does the message pass the cheap react filter, so a turn is worth spending. */
@@ -50,13 +67,14 @@ export function decideInbound({
   chatIdentities,
   senderIdentities,
   ownUser,
+  ownIdentities = [],
   text = '',
   mentioned = [],
   replyToUser = null,
   now = new Date(),
   turnsThisHour = 0,
 }) {
-  const mention = isMention({ text, mentioned, replyToUser, ownUser });
+  const mention = isMention({ text, mentioned, replyToUser, ownUser, ownIdentities });
   const senders = Array.isArray(senderIdentities) && senderIdentities.length > 0 ? senderIdentities : [senderUser];
   const chats = Array.isArray(chatIdentities) && chatIdentities.length > 0 ? chatIdentities : [chatUser];
 
@@ -83,13 +101,13 @@ export function decideInbound({
     return { action: 'ignore', reason: 'group mode is off' };
   }
   if (inQuietHours(now, policy.quiet) && !(mention && policy.quiet.exceptMentions)) {
-    return { action: 'ignore', reason: 'quiet hours' };
+    return { action: 'ignore', reason: 'quiet hours', mention, mentionedCount: mentioned.length };
   }
   if (turnsThisHour >= policy.maxTurnsPerHour) {
     return { action: 'ignore', reason: `hourly limit reached (${policy.maxTurnsPerHour})` };
   }
   if (group.mode === 'mention' && !mention) {
-    return { action: 'ignore', reason: 'group mode mention: not addressed' };
+    return { action: 'ignore', reason: 'group mode mention: not addressed', mention, mentionedCount: mentioned.length };
   }
   if (group.mode === 'react' && !matchesReactFilter({ text, mention, keywords: policy.reactKeywords })) {
     return { action: 'ignore', reason: 'group mode react: filter did not match' };

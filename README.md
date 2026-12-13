@@ -178,6 +178,14 @@ Modes:
 
 - `mention` answers only when the bot is mentioned, replied to, or addressed as
   `@<its number>`. Anything else costs nothing.
+- The mention is matched against **both identities of the account**, the phone number
+  and the linked identity (LID). WhatsApp addresses the same account by both, and a
+  mention inside a LID-addressed group carries the LID; comparing only the number is
+  what made the bot miss its own mention, in the mention mode and in the quiet-hours
+  exemption alike.
+- An ignored group message logs `mention=`, `mentioned=` and `own=`, which separates
+  "the message carried no mention" from "the mention used an identity the bot did not
+  recognise".
 - `react` runs a cheap pre-filter (question mark, mention, or one of
   `reactFilterKeywords`); when it matches, the turn runs with instructions to react
   with `whatsapp_react` instead of writing, unless a reply is clearly needed.

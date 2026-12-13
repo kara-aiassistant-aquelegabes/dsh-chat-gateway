@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.41 — 2026-12-13
+
+- A mention is matched against both identities of the account, the phone number and
+  the linked identity (LID). WhatsApp addresses the same account by both, and a
+  mention inside a LID-addressed group carries the LID, so the bot missed its own
+  mention: the group's `mention` mode never fired and the quiet-hours exemption was
+  skipped, which surfaced as "ignored: quiet hours" after a mention. The driver now
+  records `ownLid` from the credential and passes `ownIdentities` to the decision, and
+  the same identity set decides whether the bot itself was added to a group.
+- An ignored group message logs `mention=`, `mentioned=` and `own=`. The old line said
+  "quiet hours" and nothing else, so the difference between "no mention in the
+  payload" and "a mention with an identity the bot did not recognise" was invisible.
+- 114 tests, including a LID mention, a LID reply and a LID mention breaking the
+  silence window.
+
 ## 0.1.40 — 2026-12-12
 
 - The channel prompt keeps the harness machinery out of the chat: a conclusion

@@ -30,6 +30,19 @@ test('isMention reads mentions, replies and typed @number', () => {
   assert.equal(isMention({ text: `@${OWN}123`, ownUser: OWN }), false);
 });
 
+test('a mention addressed to the linked identity is still this account', () => {
+  // WhatsApp delivers the same account as a phone number and as a LID, and the
+  // mention inside a LID-addressed group carries the LID. Comparing only the
+  // number made the bot miss its own mention there.
+  const lid = '115900000000001';
+  assert.equal(isMention({ text: 'oi', mentioned: [lid], ownUser: OWN, ownIdentities: [lid] }), true);
+  assert.equal(isMention({ text: 'oi', replyToUser: lid, ownUser: OWN, ownIdentities: [lid] }), true);
+  assert.equal(isMention({ text: `oi @${lid}`, ownUser: OWN, ownIdentities: [lid] }), true);
+  assert.equal(isMention({ text: `@${lid}123`, ownUser: OWN, ownIdentities: [lid] }), false);
+  assert.equal(isMention({ text: 'oi', mentioned: [lid], ownUser: OWN }), false, 'without the list the LID is not ours');
+  assert.equal(isMention({ text: 'oi', mentioned: [lid], ownIdentities: [] }), false, 'no identity at all matches nothing');
+});
+
 test('matchesReactFilter accepts questions, mentions and keywords', () => {
   assert.equal(matchesReactFilter({ text: 'tudo bem?', keywords: [] }), true);
   assert.equal(matchesReactFilter({ text: 'nada', mention: true, keywords: [] }), true);
@@ -137,6 +150,19 @@ test('quiet hours block a turn unless a mention is exempt', () => {
     now: night,
   });
   assert.equal(mentioned.action, 'turn');
+  const lid = '115900000000001';
+  const viaLid = decideInbound({
+    snapshot,
+    kind: 'group',
+    chatUser: GROUP,
+    senderUser: AUTH,
+    ownUser: OWN,
+    ownIdentities: [OWN, lid],
+    text: 'oi',
+    mentioned: [lid],
+    now: night,
+  });
+  assert.equal(viaLid.action, 'turn', 'a LID mention breaks the silence window');
   const strict = base({ quietFrom: '23:00', quietTo: '07:00', quietExceptMentions: false });
   assert.equal(
     decideInbound({
