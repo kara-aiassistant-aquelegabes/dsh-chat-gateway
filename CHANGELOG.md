@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 — 2026-12-13
+
+- Cancelling the turn in the interface now revokes the chat question as well. The
+  message used to stay, and an answer typed after the cancellation became an
+  unrelated chat turn with no question behind it.
+- 155 tests, including the revoke on cancellation.
+
 ## 0.3.0 — 2026-12-13
 
 - The question message now reads the way the operator asked for it: the session title,

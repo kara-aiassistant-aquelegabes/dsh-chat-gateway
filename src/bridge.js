@@ -273,8 +273,17 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         removePending(target, entry);
         resolve(value);
       }
+      /** Revoke the question bubbles, best effort, one call per sent chunk. */
+      async function revoke() {
+        for (const key of keys) {
+          const removed = await driver.deleteMessage(target, key).catch(() => false);
+          if (!removed) log(`question message ${key.id} could not be deleted from ${target}`);
+        }
+      }
       function onAbort() {
-        finish({ answered: false, cancelled: true });
+        // The turn was cancelled in the interface: the chat must not keep an
+        // option list whose answer would land nowhere.
+        void revoke().finally(() => finish({ answered: false, cancelled: true }));
       }
       /**
        * The chat waited long enough: the message is revoked and the question goes
@@ -283,10 +292,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
        */
       async function expire() {
         if (settled) return;
-        for (const key of keys) {
-          const removed = await driver.deleteMessage(target, key).catch(() => false);
-          if (!removed) log(`question message ${key.id} could not be deleted from ${target}`);
-        }
+        await revoke();
         bridged.delete(sessionId);
         finish({ answered: false, timedOut: true });
       }
@@ -296,7 +302,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       timer.unref?.();
       if (signal) {
         if (signal.aborted) {
-          finish({ answered: false, cancelled: true });
+          onAbort();
           return;
         }
         signal.addEventListener('abort', onAbort, { once: true });

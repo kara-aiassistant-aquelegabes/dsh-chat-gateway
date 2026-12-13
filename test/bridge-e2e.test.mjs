@@ -681,7 +681,7 @@ t('a question nobody answers is revoked and reported as timed out', async () => 
   }
 });
 
-t('cancelling the turn drops the question instead of waiting', async () => {
+t('cancelling the turn drops the question and revokes the message', async () => {
   const h = harness({ notifyRoute: AUTH });
   try {
     await h.bridge.handleInbound(dm(AUTH, 'oi'));
@@ -691,6 +691,8 @@ t('cancelling the turn drops the question instead of waiting', async () => {
     controller.abort();
     const answer = await pending;
     assert.equal(answer.cancelled, true);
+    // A cancelled turn leaves no option list behind for an answer to land nowhere.
+    assert.equal(h.deleted.length, 1);
   } finally {
     h.cleanup();
   }
