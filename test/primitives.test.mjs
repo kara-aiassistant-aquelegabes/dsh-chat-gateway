@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from '../src/keys.js';
+import { dmSessionId, groupSessionId, isGroupSession, jidForSession, parseGatewaySessionId } from '../src/keys.js';
 import {
   acquireTurn,
   clearAuthInvalid,
@@ -39,6 +39,18 @@ test('a foreign session id is not mistaken for a gateway session', () => {
   assert.equal(parseGatewaySessionId('random-session-id'), null);
   assert.equal(parseGatewaySessionId('dsh:whatsapp:1:2'), null);
   assert.equal(parseGatewaySessionId('chat:whatsapp:a'), null);
+});
+
+test('a rotated group id still reads as a group', () => {
+  // `/new` appends the stamp inside the last segment, so the id keeps four
+  // parts and the word stops being exactly "group".
+  const rotated = 'chat:whatsapp:120363000000000000:group-1x2y3z';
+  const parsed = parseGatewaySessionId(rotated);
+  assert.equal(parsed?.kind, 'group');
+  assert.equal(parsed?.channel, '120363000000000000');
+  assert.equal(isGroupSession(rotated), true);
+  assert.equal(isGroupSession(dmSessionId('5511999999999')), false);
+  assert.equal(isGroupSession('random-session-id'), false);
 });
 
 test('chunkText splits on lines and hard-splits a long line', () => {

@@ -1,7 +1,7 @@
 {
   "name": "@kara/dsh-chat-gateway",
-  "version": "0.1.41",
-  "description": "In-process WhatsApp channel for DeepSeek Harness: a preset per authorized chat, several groups with their own policy, model allow list and /model, localized reply templates, and one socket inside dsh web, all configured from the Plugins page.",
+  "version": "0.2.0",
+  "description": "In-process WhatsApp channel for DeepSeek Harness: a preset per authorized chat, several groups with their own policy, reuse of a session the interface already holds, a whatsapp_ask tool any session can call to reach the operator, model allow list and /model, localized reply templates, and one socket inside dsh web, all configured from the Plugins page.",
   "type": "module",
   "main": "./src/index.js",
   "exports": {

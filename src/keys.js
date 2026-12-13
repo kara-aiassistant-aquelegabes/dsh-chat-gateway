@@ -27,6 +27,12 @@ export function groupSessionId(user, { prefix = 'chat', platform = 'whatsapp' } 
 
 /**
  * Read a gateway session id back into its parts.
+ *
+ * `/new` rotates an id by appending `-<stamp>` inside the last segment, so a
+ * rotated group session arrives as `...:group-1x2y3z`. Reading only the exact
+ * word `group` classified that session as a direct chat, which is why the
+ * rotated form is checked by prefix.
+ *
  * @returns `{ platform, channel, user, kind }`, or null for any other session.
  */
 export function parseGatewaySessionId(id, prefix = 'chat') {
@@ -34,7 +40,13 @@ export function parseGatewaySessionId(id, prefix = 'chat') {
   if (parts.length !== 4) return null;
   const [head, platform, channel, user] = parts;
   if (head !== prefix || !platform || !channel || !user) return null;
-  return { platform, channel, user, kind: user === 'group' ? 'group' : 'dm' };
+  const group = user === 'group' || user.startsWith('group-');
+  return { platform, channel, user, kind: group ? 'group' : 'dm' };
+}
+
+/** Whether a session id names a group conversation. */
+export function isGroupSession(id, prefix = 'chat') {
+  return parseGatewaySessionId(id, prefix)?.kind === 'group';
 }
 
 /** WhatsApp JID a session delivers to, so outbound needs no extra map. */

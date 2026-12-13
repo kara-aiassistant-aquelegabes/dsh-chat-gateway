@@ -16,6 +16,7 @@ import { createWhatsAppDriver } from './drivers/whatsapp.js';
 import { planTransition } from './lifecycle.js';
 import { formatModel } from './models.js';
 import { createRuntime } from './runtime.js';
+import { buildAskTool } from './tools.js';
 import { clearAuthInvalid, isAuthInvalid, markAuthInvalid, markPairingStarted } from './state.js';
 
 export const name = 'kara-chat-gateway';
@@ -211,6 +212,7 @@ export function apply(ctx, rawConfig = {}) {
     sessionPrefix: 'chat',
     log,
     workspacePath: sessionRoot,
+    getSnapshot,
   });
   HOLDER.bridge = createBridge({
     getSnapshot,
@@ -327,6 +329,58 @@ export function apply(ctx, rawConfig = {}) {
     const webServer = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
     const dispose = registerModelsRoute(webServer);
     if (typeof dispose === 'function') ctx.effect(() => dispose, 'kara-chat-gateway: models route');
+  }
+
+  /**
+   * The question tool lives on this plugin's context, so every session sees it:
+   * reaching the operator is a property of the channel, not of a chat session.
+   * The bridge is read at call time because a remount replaces it.
+   */
+  const registerAskTool = (tools) => {
+    if (!tools?.register) {
+      log('the tool registry is unavailable; whatsapp_ask is not registered');
+      return undefined;
+    }
+    const describeSession = (agent) => {
+      const session = agent?.session;
+      try {
+        const current = ctx.get?.('sessionTitle')?.get?.(session);
+        const title = String(typeof current === 'string' ? current : current?.title ?? '').trim();
+        if (title) return title;
+      } catch {
+        /* the title service is optional */
+      }
+      return String(session?.header?.id ?? '').split(':').pop() || 'DSH';
+    };
+    return tools.register(
+      buildAskTool({
+        ask: (input) => {
+          const bridge = HOLDER.bridge;
+          if (!bridge?.ask) {
+            return Promise.resolve({ answered: false, selected: [], error: 'the channel is not ready' });
+          }
+          return bridge.ask(input);
+        },
+        describeSession,
+        registry: ctx.agents,
+        log,
+      }),
+    );
+  };
+
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['tools'], (child) => {
+      child.effect(() => {
+        const dispose = registerAskTool(child.tools);
+        return () => {
+          if (typeof dispose === 'function') dispose();
+        };
+      }, 'kara-chat-gateway: whatsapp_ask');
+    });
+  } else {
+    const tools = typeof ctx.get === 'function' ? ctx.get('tools') : ctx.tools;
+    const dispose = registerAskTool(tools);
+    if (typeof dispose === 'function') ctx.effect(() => dispose, 'kara-chat-gateway: whatsapp_ask');
   }
 
   log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');

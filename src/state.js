@@ -7,15 +7,15 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const EMPTY = { paused: false, turns: {}, sessions: {}, authInvalid: null, pairingStartedAt: null };
+const EMPTY = { paused: false, turns: {}, sessions: {}, lastDm: {}, authInvalid: null, pairingStartedAt: null };
 
 /** Read the state file, falling back to an empty state. */
 export function readState(file) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'));
-    return { ...EMPTY, ...parsed, turns: parsed?.turns ?? {} };
+    return { ...EMPTY, ...parsed, turns: parsed?.turns ?? {}, lastDm: parsed?.lastDm ?? {} };
   } catch {
-    return { ...EMPTY, turns: {} };
+    return { ...EMPTY, turns: {}, lastDm: {} };
   }
 }
 
@@ -107,4 +107,28 @@ export function setSessionForChat(file, user, sessionId) {
   if (sessionId) sessions[String(user)] = String(sessionId);
   else delete sessions[String(user)];
   return updateState(file, { sessions });
+}
+
+/**
+ * Remember the chat a route last wrote from.
+ *
+ * A question from a session the gateway did not start has no inbound message to
+ * answer to, so the delivery target has to survive a restart: the operator may
+ * not have written anything since the process came up.
+ */
+export function setLastDm(file, user, jid) {
+  const key = String(user ?? '').trim();
+  const target = String(jid ?? '').trim();
+  if (!key || !target) return null;
+  const state = readState(file);
+  const lastDm = { ...(state.lastDm ?? {}) };
+  if (lastDm[key] === target) return state;
+  lastDm[key] = target;
+  return updateState(file, { lastDm });
+}
+
+/** Last jid a route wrote from, or null when it never wrote. */
+export function lastDmFor(file, user) {
+  const value = readState(file).lastDm?.[String(user ?? '').trim()];
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }

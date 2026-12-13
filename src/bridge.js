@@ -15,8 +15,9 @@ import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } fro
 import { renderTemplate } from './messages.js';
 import { sessionTitleText } from './titles.js';
 import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
-import { acquireTurn, countTurns, isPaused, sessionForChat, setPaused, setSessionForChat } from './state.js';
+import { acquireTurn, countTurns, isPaused, lastDmFor, sessionForChat, setLastDm, setPaused, setSessionForChat } from './state.js';
 import { chunkText, maskPhone, plainForChat, splitSections } from './text.js';
+import { describeAnswer, fillTemplate, parseAnswer, questionTexts, renderQuestion } from './questions.js';
 
 /** Split a command line into its verb and argument. */
 export function parseCommand(text) {
@@ -36,6 +37,8 @@ const DELIVERY_CACHE = 500;
 const CONTENT_WINDOW_MS = 1500;
 /** How long the same text to the same chat counts as an outbound duplicate. */
 const OUTBOUND_WINDOW_MS = 2000;
+/** How long a session keeps reporting a chat after asking a question there. */
+const BRIDGE_TTL_MS = 60 * 60 * 1000;
 
 /**
  * Create the bridge.
@@ -66,6 +69,19 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
    * base id. Keyed by the canonical chat user.
    */
   const sessionVariants = new Map();
+  /**
+   * Questions waiting for an answer, keyed by the chat they were sent to.
+   *
+   * A reply quoting the question message answers that one; with a single
+   * question open, any message from the chat answers it.
+   */
+  const pendingQuestions = new Map();
+  /**
+   * Sessions whose turn reports to a chat because a question was asked there.
+   * The entry lives until the turn ends, so the answer's follow-up reaches the
+   * phone that asked for it.
+   */
+  const bridged = new Map();
 
   /**
    * Give a chat a fresh session id.
@@ -138,6 +154,145 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       }
     }
     return sections.length > 0;
+  }
+
+  /** Questions still open in one chat. */
+  function pendingFor(chatJid) {
+    const list = pendingQuestions.get(chatJid);
+    return Array.isArray(list) && list.length > 0 ? list : null;
+  }
+
+  function removePending(chatJid, entry) {
+    const list = pendingQuestions.get(chatJid);
+    if (!list) return;
+    const index = list.indexOf(entry);
+    if (index >= 0) list.splice(index, 1);
+    if (list.length === 0) pendingQuestions.delete(chatJid);
+  }
+
+  /**
+   * Read one inbound message as the answer to an open question.
+   *
+   * Consuming it here keeps the answer out of the chat session: the question was
+   * asked by another session, and the reply belongs to that turn.
+   *
+   * @returns whether the message was consumed
+   */
+  async function captureAnswer(record) {
+    const list = pendingFor(record.chatJid);
+    if (!list) return false;
+    const locale = getSnapshot().locale;
+    const texts = questionTexts(locale);
+    let entry = null;
+    if (record.quotedId) {
+      entry = list.find((item) => item.keyIds.has(String(record.quotedId))) ?? null;
+    }
+    if (!entry && list.length === 1) entry = list[0];
+    if (!entry) {
+      await send(record.chatJid, fillTemplate(texts.several, { count: list.length }));
+      return true;
+    }
+    const parsed = parseAnswer({ text: record.text, options: entry.options, multiSelect: entry.multiSelect, locale });
+    if (parsed.error) {
+      await send(record.chatJid, fillTemplate(texts.unreadable, { hint: texts.hint }));
+      return true;
+    }
+    removePending(record.chatJid, entry);
+    await send(record.chatJid, fillTemplate(texts.answered, { answer: describeAnswer(parsed) }));
+    entry.finish({ answered: true, selected: parsed.selected, custom: parsed.custom });
+    return true;
+  }
+
+  /**
+   * Ask the operator one question in the chat and wait for the answer.
+   *
+   * A session the gateway did not start has no inbound message to answer to, so
+   * the target comes from `notifyRoute` and from the last chat that route wrote
+   * from. The wait ends on the answer, on the timeout, or when the turn that
+   * asked is cancelled.
+   *
+   * @param {object} input
+   * @param {string} input.sessionId the session asking
+   * @param {string} input.question the decision to make
+   * @param {string} [input.detail]
+   * @param {{label: string, description?: string}[]} [input.options]
+   * @param {boolean} [input.multiSelect]
+   * @param {number} [input.timeoutMinutes] shorter than the configured ceiling
+   * @param {string} [input.session] display label of the asking session
+   * @param {AbortSignal} [input.signal]
+   * @returns {Promise<object>} the answer, or why there is none
+   */
+  async function ask({ sessionId, question, detail = '', options = [], multiSelect = false, timeoutMinutes, session, signal }) {
+    const snapshot = getSnapshot();
+    const locale = snapshot.locale;
+    const texts = questionTexts(locale);
+    if (isPaused(stateFile())) {
+      return { answered: false, error: 'the channel is paused; use /resume before asking' };
+    }
+    if (!snapshot.notifyRoute) {
+      return { answered: false, error: 'notifyRoute is empty; set it to the route that should receive questions' };
+    }
+    const target = lastDmFor(stateFile(), snapshot.notifyRoute);
+    if (!target) {
+      return { answered: false, error: `route ${snapshot.notifyRoute} has not written to the channel yet; there is no chat to ask in` };
+    }
+
+    const body = plainForChat(
+      renderQuestion({ question, detail, options, multiSelect, session: session || sessionId, locale }),
+    );
+    const keyIds = new Set();
+    const chunks = chunkText(body);
+    for (const [index, chunk] of chunks.entries()) {
+      if (index > 0) await new Promise((resolve) => setTimeout(resolve, 350));
+      let key = null;
+      try {
+        key = await driver.sendText(target, chunk);
+      } catch (error) {
+        return { answered: false, error: `the question could not be sent: ${error instanceof Error ? error.message : String(error)}` };
+      }
+      if (key?.id) keyIds.add(String(key.id));
+    }
+    if (keyIds.size === 0) return { answered: false, error: 'the WhatsApp socket is not connected' };
+
+    const configured = snapshot.askTimeoutMinutes;
+    const wanted = Number(timeoutMinutes);
+    const minutes = Number.isFinite(wanted) && wanted > 0 ? Math.min(wanted, configured) : configured;
+
+    // The asking session reports to this chat until its turn ends, so the answer
+    // is followed by whatever the session writes next.
+    bridged.set(sessionId, { jid: target, until: Date.now() + BRIDGE_TTL_MS });
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      const entry = { keyIds, options, multiSelect, finish };
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        signal?.removeEventListener?.('abort', onAbort);
+        removePending(target, entry);
+        resolve(value);
+      }
+      function onAbort() {
+        finish({ answered: false, cancelled: true });
+      }
+      timer = setTimeout(() => {
+        void send(target, fillTemplate(texts.timeout, {})).catch(() => {});
+        finish({ answered: false, timedOut: true });
+      }, Math.round(minutes * 60 * 1000));
+      timer.unref?.();
+      if (signal) {
+        if (signal.aborted) {
+          finish({ answered: false, cancelled: true });
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      const list = pendingQuestions.get(target) ?? [];
+      list.push(entry);
+      pendingQuestions.set(target, list);
+    });
   }
 
   async function handleCommand(record, sessionId, command, snapshot, canonicalUser) {
@@ -304,6 +459,20 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       return;
     }
 
+    if (!record.group && isAuthorizedSender) {
+      // Where a question sent by another session has to land. Kept in the state
+      // file because the operator may not write anything after a restart.
+      try {
+        setLastDm(stateFile(), canonicalUser, record.chatJid);
+      } catch (error) {
+        log(`last chat for ${canonicalUser} could not be stored: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+
+    // A reply to an open question is consumed here, before the channel policy:
+    // it answers another session's turn, not this chat's conversation.
+    if (!record.group && (await captureAnswer(record))) return;
+
     if (isPaused(stateFile())) {
       if (!record.group && !pausedNotice.has(canonicalUser)) {
         pausedNotice.add(canonicalUser);
@@ -424,7 +593,15 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   function wire() {
     runtime.onSessionEvent((sessionId, event) => {
       const parsed = parseGatewaySessionId(sessionId);
-      if (!parsed) return;
+      // A session that asked in the chat reports there until its turn ends, even
+      // though its id belongs to no chat: that is what carries the follow-up of
+      // an answer back to the phone that gave it.
+      const bridge = parsed ? null : bridged.get(sessionId);
+      if (!parsed && !bridge) return;
+      if (bridge && bridge.until < Date.now()) {
+        bridged.delete(sessionId);
+        return;
+      }
       // The reply goes to the JID the inbound message actually arrived on.
       // A chat addressed by a WhatsApp linked identity (LID) is `<lid>@lid`, and
       // a JID rebuilt as `<lid>@s.whatsapp.net` is accepted by the send call but
@@ -432,15 +609,14 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       // No inbound JID means this session was not the one the message arrived on:
       // sending anyway produced a bubble nobody received, so skip it. One line per
       // session is enough; every event type repeated the same warning.
-      const inbound = lastInbound.get(sessionId);
-      if (!inbound?.jid) {
-        if (!unroutable.has(sessionId)) {
+      const jid = parsed ? lastInbound.get(sessionId)?.jid : bridge.jid;
+      if (!jid) {
+        if (parsed && !unroutable.has(sessionId)) {
           unroutable.add(sessionId);
           log(`${sessionId} has no inbound JID; its events are not sent to WhatsApp`);
         }
         return;
       }
-      const jid = inbound.jid;
       for (const action of deriveOutbound(event)) {
         if (action.kind === 'busy') {
           log(`${sessionId} turn start`);
@@ -448,6 +624,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         } else if (action.kind === 'idle') {
           log(`${sessionId} turn end`);
           void driver.sendTyping(jid, 'paused');
+          if (bridge) bridged.delete(sessionId);
         } else if (action.kind === 'text') {
           log(`${sessionId} reply ${action.text.length} chars to ${jid}: ${action.text.slice(0, 80)}`);
           void send(jid, action.text);
@@ -469,5 +646,5 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     return getSnapshot().group.foreign === 'leave';
   }
 
-  return { handleInbound, wire, send, isKnownGroup, shouldLeaveForeignGroups };
+  return { handleInbound, wire, send, ask, isKnownGroup, shouldLeaveForeignGroups };
 }

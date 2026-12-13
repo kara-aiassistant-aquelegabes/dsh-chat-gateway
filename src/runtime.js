@@ -18,6 +18,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { channelNote, imageMediaType } from './notes.js';
+import { parseGatewaySessionId } from './keys.js';
 
 export { channelNote, imageMediaType };
 
@@ -51,7 +52,7 @@ export function buildReactTool({ onReact, describe }) {
  *
  * @param {object} ctx cordis context of the plugin
  */
-export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, workspacePath }) {
+export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, workspacePath, getSnapshot }) {
   const live = new Map();
   const selectionRef = { current: undefined, assembled: undefined };
   const listeners = new Set();
@@ -83,8 +84,11 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
   }
 
   ctx.on('session/event', (session, event) => {
+    // Every session is published, not only the chat ones: a session that asked
+    // the operator on WhatsApp reports its turn to that chat, and its id belongs
+    // to no chat. The bridge decides what to do with an unknown id.
     const sessionId = String(session?.header?.id ?? '');
-    if (!sessionId.startsWith(`${sessionPrefix}:`)) return;
+    if (!sessionId) return;
     publish(sessionId, event);
   });
 
@@ -130,8 +134,17 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
   async function ensureAgent(sessionId, options) {
     const existing = live.get(sessionId);
     if (existing) {
-      existing.hooks = options.hooks;
-      return existing;
+      // An adopted entry points at the host's agent, which the host may dispose
+      // on its own. A stale entry would swallow every message from then on, so
+      // it is dropped and rebuilt from the stored session.
+      const stillLive = !existing.adopted || ctx.agents?.get?.(SessionId(existing.sessionId)) === existing.agent;
+      if (stillLive) {
+        existing.hooks = options.hooks;
+        return existing;
+      }
+      live.delete(sessionId);
+      live.delete(existing.sessionId);
+      log(`the host released session ${existing.sessionId}; reopening it`);
     }
     // Two deliveries of the same chat must not both create an agent: one wins,
     // the other gets "session already exists" and used to crash the process.
@@ -177,7 +190,20 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
         // the catalog does not know, so a wider list falls back to the base one
         // instead of breaking the agent.
         const base = ['ask_user_question', 'present'];
-        const wide = [...base, 'bash', 'pwsh', 'write', 'edit', 'str_replace_editor', 'subagent', 'subagent_fork', 'workflow'];
+        const wide = [
+          ...base,
+          'bash',
+          'pwsh',
+          'write',
+          'edit',
+          'str_replace_editor',
+          'subagent',
+          'subagent_fork',
+          'workflow',
+          // A question one person answers must not be posted in a group, so the
+          // channel's own ask tool is refused there too.
+          'whatsapp_ask',
+        ];
         const wanted = kind === 'group' ? wide : base;
         try {
           tools.restrict({ deny: wanted });
@@ -216,6 +242,51 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       if (typeof stored !== 'string' || stored.length === 0) return null;
       if (resolve(stored) === resolve(wanted)) return null;
       return stored;
+    }
+
+    /**
+     * The agent the host already holds for this session, when it is safe to use.
+     *
+     * The Web interface keeps the write handle of the session it restored, and a
+     * second `resume` for the same id is refused as already owned. The agent
+     * behind that handle is reachable in-process, so the chat keeps the same
+     * session instead of moving to `#2`: the entry drives the host agent and
+     * never disposes it.
+     *
+     * A group is adopted only when the operator listed it in `adoptGroupsText`.
+     * The host agent carries the tool set of the preset it was created with, and
+     * the gateway's own group restriction does not reach it, so the risk is the
+     * operator's to accept.
+     */
+    function adoptable(id) {
+      const registry = ctx.agents;
+      if (typeof registry?.get !== 'function') return null;
+      let agent;
+      try {
+        agent = registry.get(SessionId(id));
+      } catch (error) {
+        log(`session ${id} could not be looked up for adoption: ${error instanceof Error ? error.message : String(error)}`);
+        return null;
+      }
+      if (!agent) return null;
+      if (String(agent?.session?.header?.id ?? '') !== id) return null;
+      const stored = cwdMismatch(agent);
+      if (stored) {
+        log(`session ${id} is live but was created in ${stored}; the chat keeps its own session`);
+        return null;
+      }
+      const parsed = parseGatewaySessionId(id, sessionPrefix);
+      if (parsed?.kind === 'group') {
+        const allowed = getSnapshot?.()?.adoptGroups;
+        if (!(allowed instanceof Set) || !allowed.has(parsed.channel)) {
+          log(`group session ${id} is with the host; list the group in adoptGroupsText to take it back`);
+          return null;
+        }
+        log(`group session ${id} adopted from the host with its own tool set (authorized by adoptGroupsText)`);
+        return agent;
+      }
+      log(`session ${id} adopted from the host (already live)`);
+      return agent;
     }
 
     /** One attempt to open an agent on an exact session id. */
@@ -258,27 +329,38 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     // when the stored session is stuck. The workspace tab, the title and the event
     // routing all have to follow this, not the id we asked for.
     let effectiveId = sessionId;
+    // The host's own agent, when this entry borrows one instead of owning it.
+    let adopted = null;
     try {
-      handle = await openAgent(sessionId);
+      adopted = adoptable(sessionId);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!CONFLICT.test(message)) throw error;
-      // The stored session is stuck: a write handle nobody released, usually
-      // after a crash mid-turn. It cannot be reopened in this process, so the
-      // chat continues on a fresh one instead of refusing every message.
-      for (let attempt = 2; attempt <= 4 && !handle; attempt += 1) {
-        const fallbackId = `${sessionId}#${attempt}`;
-        try {
-          handle = await openAgent(fallbackId);
-          effectiveId = fallbackId;
-          log(`session ${sessionId} is stuck (${message}); continuing on ${fallbackId}`);
-        } catch (next) {
-          const reason = next instanceof Error ? next.message : String(next);
-          log(`fallback ${fallbackId} failed: ${reason}`);
-          if (!CONFLICT.test(reason)) throw next;
+      log(`adoption check for ${sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (adopted) {
+      handle = { agent: adopted, dispose: async () => {} };
+    } else {
+      try {
+        handle = await openAgent(sessionId);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!CONFLICT.test(message)) throw error;
+        // The stored session is stuck: a write handle nobody released, usually
+        // after a crash mid-turn. It cannot be reopened in this process, so the
+        // chat continues on a fresh one instead of refusing every message.
+        for (let attempt = 2; attempt <= 4 && !handle; attempt += 1) {
+          const fallbackId = `${sessionId}#${attempt}`;
+          try {
+            handle = await openAgent(fallbackId);
+            effectiveId = fallbackId;
+            log(`session ${sessionId} is stuck (${message}); continuing on ${fallbackId}`);
+          } catch (next) {
+            const reason = next instanceof Error ? next.message : String(next);
+            log(`fallback ${fallbackId} failed: ${reason}`);
+            if (!CONFLICT.test(reason)) throw next;
+          }
         }
+        if (!handle) throw error;
       }
-      if (!handle) throw error;
     }
 
     // The session publishes into the context that owns the agent. Subscribing
@@ -313,9 +395,15 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
       requestedId: sessionId,
       preset,
       hooks,
+      // Set when the entry borrows the host's agent, so teardown leaves it alone
+      // and a host disposal is noticed on the next message.
+      adopted: Boolean(adopted),
+      agent: handle.agent,
       followup: (message) => handle.agent.followup(message),
       dispose: async () => {
         if (typeof stopAgentEvents === 'function') stopAgentEvents();
+        // The host owns an adopted agent: this entry only borrowed it.
+        if (adopted) return;
         await handle.dispose();
       },
     };

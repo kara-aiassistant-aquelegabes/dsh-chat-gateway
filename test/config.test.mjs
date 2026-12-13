@@ -4,6 +4,7 @@ import {
   Config,
   inQuietHours,
   parseClock,
+  parseGroupIdList,
   parseJid,
   parseJidList,
   parseRouteLines,
@@ -223,4 +224,39 @@ test('the model policy reaches the snapshot', () => {
   const empty = resolveConfig({ routes: [] });
   assert.deepEqual(empty.allowedModels, []);
   assert.equal(empty.defaultModel, null);
+});
+
+test('parseGroupIdList takes a JID, a bare long number and a comment', () => {
+  const parsed = parseGroupIdList(`${GROUP}@g.us\n# comentario\n120363000000000001\n`);
+  assert.deepEqual(parsed.users, [GROUP, '120363000000000001']);
+  assert.deepEqual(parsed.problems, []);
+});
+
+test('parseGroupIdList refuses a phone number and junk', () => {
+  const parsed = parseGroupIdList(`${AUTH}\nabc\n`);
+  assert.deepEqual(parsed.users, []);
+  assert.equal(parsed.problems.length, 2);
+});
+
+test('the adoption list and the question settings reach the snapshot', () => {
+  const snapshot = resolveConfig({
+    routes: [],
+    adoptGroupsText: `${GROUP}@g.us`,
+    notifyRoute: `${AUTH}@lid`,
+    askTimeoutMinutes: 5,
+  });
+  assert.equal(snapshot.adoptGroups instanceof Set, true);
+  assert.equal(snapshot.adoptGroups.has(GROUP), true);
+  assert.equal(snapshot.notifyRoute, AUTH);
+  assert.equal(snapshot.askTimeoutMinutes, 5);
+
+  const empty = resolveConfig({ routes: [] });
+  assert.equal(empty.adoptGroups.size, 0);
+  assert.equal(empty.notifyRoute, '');
+  assert.equal(empty.askTimeoutMinutes, 30);
+});
+
+test('a nonsense question timeout falls back to the default', () => {
+  assert.equal(resolveConfig({ routes: [], askTimeoutMinutes: 0 }).askTimeoutMinutes, 30);
+  assert.equal(resolveConfig({ routes: [], askTimeoutMinutes: 99999 }).askTimeoutMinutes, 1440);
 });

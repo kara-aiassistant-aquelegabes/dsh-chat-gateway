@@ -226,12 +226,16 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     return socket;
   }
 
-  /** Send one text message, splitting is the caller's job. */
+  /**
+   * Send one text message, splitting is the caller's job.
+   * @returns the key of the sent message, or null when the socket is down. The
+   *   key is what a reply has to quote, so a question can be correlated later.
+   */
   async function sendText(jid, text) {
     const active = requireSocket();
-    if (!active) return false;
-    await active.sendMessage(jid, { text });
-    return true;
+    if (!active) return null;
+    const sent = await active.sendMessage(jid, { text });
+    return sent?.key ?? null;
   }
 
   /** React to one message. */

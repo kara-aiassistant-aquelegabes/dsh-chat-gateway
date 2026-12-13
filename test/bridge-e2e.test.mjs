@@ -45,6 +45,8 @@ function harness(overrides = {}, options = {}) {
   const restrictions = [];
   const logs = [];
   const listeners = [];
+  /** Sessions the fake host holds, keyed by session id. */
+  const liveAgents = new Map();
 
   const pluginServices = {
     agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
@@ -82,6 +84,10 @@ function harness(overrides = {}, options = {}) {
     },
     effect: (fn) => fn(() => {}),
     agents: {
+      // A session the host already holds, as the Web interface leaves it.
+      get: (id) => liveAgents.get(String(id)) ?? undefined,
+      roots: () => [...liveAgents.values()],
+      currentInitiator: () => undefined,
       resume: async () => {
         throw new Error('session is not persisted');
       },
@@ -100,8 +106,9 @@ function harness(overrides = {}, options = {}) {
 
   const driver = {
     sendText: async (jid, text) => {
-      sent.push({ jid, text });
-      return true;
+      const id = `sent-${sent.length + 1}`;
+      sent.push({ jid, text, id });
+      return { id };
     },
     sendReaction: async () => true,
     sendTyping: async () => {},
@@ -132,7 +139,12 @@ function harness(overrides = {}, options = {}) {
       ...overrides,
     });
 
-  const runtime = createRuntime(ctx, { cwd: '/app/data', sessionPrefix: 'chat', log: (line) => logs.push(line) });
+  const runtime = createRuntime(ctx, {
+    cwd: '/app/data',
+    sessionPrefix: 'chat',
+    log: (line) => logs.push(line),
+    getSnapshot: snapshot,
+  });
   const bridge = createBridge({ getSnapshot: snapshot, runtime, driver, log: (line) => logs.push(line) });
   bridge.wire();
 
@@ -140,7 +152,22 @@ function harness(overrides = {}, options = {}) {
     if (inherited) return; // the caller owns a shared directory
     rmSync(root, { recursive: true, force: true });
   };
-  return { bridge, driver, sent, followups, created, sections, mounts, registeredTools, restrictions, logs, listeners, authDir, cleanup };
+  return {
+    bridge,
+    driver,
+    sent,
+    followups,
+    created,
+    sections,
+    mounts,
+    registeredTools,
+    restrictions,
+    logs,
+    listeners,
+    liveAgents,
+    authDir,
+    cleanup,
+  };
 }
 
 /** Unique message id per call: the bridge filters duplicate deliveries by id. */
@@ -489,6 +516,207 @@ t('/model refuses a model outside the allowed list', async () => {
     await h.bridge.handleInbound(dm(AUTH, '/model prov-9/outro'));
     assert.match(h.sent[0].text, /not in the allowed list|trocar/i);
     assert.equal(h.created.length, 0, 'no agent is rebuilt on a refusal');
+  } finally {
+    h.cleanup();
+  }
+});
+
+/**
+ * A fake agent the host holds for a session: a live write handle in the Web
+ * interface looks exactly like this from inside the process.
+ */
+function hostAgent(sessionId, { cwd = '/app/data' } = {}) {
+  const followups = [];
+  const state = { disposed: 0 };
+  const agent = {
+    session: { header: { id: sessionId, cwd } },
+    ctx: { on: () => () => {}, get: () => undefined },
+    followup: (message) => followups.push(message),
+    dispose: async () => {
+      state.disposed += 1;
+    },
+  };
+  return { agent, followups, state };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+t('a session the host already holds is reused instead of resumed or rebuilt', async () => {
+  const h = harness();
+  try {
+    const id = `chat:whatsapp:${AUTH}:${AUTH}`;
+    const host = hostAgent(id);
+    h.liveAgents.set(id, host.agent);
+
+    await h.bridge.handleInbound(dm(AUTH, 'olá'));
+
+    assert.equal(h.created.length, 0, 'no second agent is created');
+    assert.equal(host.followups.length, 1, 'the host agent receives the message');
+    assert.equal(h.followups.length, 0, 'the gateway own followup list stays empty');
+
+    // A second message reuses the same entry instead of adopting twice.
+    await h.bridge.handleInbound(dm(AUTH, 'e agora?'));
+    assert.equal(host.followups.length, 2);
+    assert.equal(h.created.length, 0);
+
+    // `/new` disposes the gateway entry, never the host agent.
+    await h.bridge.handleInbound(dm(AUTH, '/new'));
+    assert.equal(host.state.disposed, 0, 'the host keeps its agent');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('an adopted entry is dropped when the host lets the agent go', async () => {
+  const h = harness();
+  try {
+    const id = `chat:whatsapp:${AUTH}:${AUTH}`;
+    const host = hostAgent(id);
+    h.liveAgents.set(id, host.agent);
+    await h.bridge.handleInbound(dm(AUTH, 'olá'));
+    assert.equal(host.followups.length, 1);
+
+    // The Web interface drops the session; the next message rebuilds from disk.
+    h.liveAgents.delete(id);
+    await h.bridge.handleInbound(dm(AUTH, 'de novo'));
+    assert.equal(h.created.length, 1, 'a fresh agent is composed');
+    assert.match(h.logs.join('\n'), /host released session/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a group the operator did not list stays with the host', async () => {
+  const h = harness();
+  try {
+    const id = `chat:whatsapp:${GROUP}:group`;
+    h.liveAgents.set(id, hostAgent(id).agent);
+    await h.bridge.handleInbound(groupMessage(AUTH, `@${OWN} oi`, { mentioned: [OWN] }));
+    assert.equal(h.created.length, 1, 'the chat keeps its own session');
+    assert.match(h.logs.join('\n'), /list the group in adoptGroupsText/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a listed group takes the session back and the log says why', async () => {
+  const h = harness({ adoptGroupsText: `${GROUP}@g.us` });
+  try {
+    const id = `chat:whatsapp:${GROUP}:group`;
+    const host = hostAgent(id);
+    h.liveAgents.set(id, host.agent);
+    await h.bridge.handleInbound(groupMessage(AUTH, `@${OWN} oi`, { mentioned: [OWN] }));
+    assert.equal(h.created.length, 0);
+    assert.equal(host.followups.length, 1);
+    assert.match(h.logs.join('\n'), /authorized by adoptGroupsText/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a question from another session is answered in the chat without opening a turn', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    // The route has to have written once: that chat is where the question lands.
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    assert.equal(h.followups.length, 1);
+
+    const pending = h.bridge.ask({
+      sessionId: 'web-session-1',
+      question: 'Publico o release?',
+      options: [{ label: 'Sim' }, { label: 'Não' }],
+      session: 'tarefa longa',
+    });
+    await tick();
+    const question = h.sent.at(-1);
+    assert.equal(question.jid, `${AUTH}@s.whatsapp.net`);
+    assert.match(question.text, /Publico o release\?/);
+    assert.match(question.text, /tarefa longa/);
+
+    await h.bridge.handleInbound({ ...dm(AUTH, '1'), quotedId: question.id });
+    const answer = await pending;
+
+    assert.deepEqual(answer, { answered: true, selected: ['Sim'], custom: '' });
+    assert.equal(h.followups.length, 1, 'the answer never becomes a chat turn');
+    assert.match(h.sent.at(-1).text, /Anotado: Sim/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('an answer with free text becomes the custom answer', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const pending = h.bridge.ask({ sessionId: 'web-session-2', question: 'Qual o nome?' });
+    await tick();
+    await h.bridge.handleInbound({ ...dm(AUTH, 'pode ser amanhã'), quotedId: h.sent.at(-1).id });
+    assert.deepEqual(await pending, { answered: true, selected: [], custom: 'pode ser amanhã' });
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a question nobody answers times out and the session goes on', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const answer = await h.bridge.ask({ sessionId: 'web-session-3', question: 'q', timeoutMinutes: 0.001 });
+    assert.equal(answer.answered, false);
+    assert.equal(answer.timedOut, true);
+    assert.match(h.sent.at(-1).text, /sem resposta/i);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('cancelling the turn drops the question instead of waiting', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const controller = new AbortController();
+    const pending = h.bridge.ask({ sessionId: 'web-session-4', question: 'q', signal: controller.signal });
+    await tick();
+    controller.abort();
+    const answer = await pending;
+    assert.equal(answer.cancelled, true);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('the turn that asked reports to the chat until it ends', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const controller = new AbortController();
+    const pending = h.bridge.ask({ sessionId: 'web-session-5', question: 'q', signal: controller.signal });
+    await tick();
+
+    const emit = (event) => h.listeners[0]({ header: { id: 'web-session-5' } }, event);
+    emit({ type: 'assistant/message', seq: 1, data: { message: { content: [{ type: 'text', text: 'feito' }] } } });
+    await tick();
+    assert.match(h.sent.at(-1).text, /feito/);
+
+    emit({ type: 'turn/end', seq: 2 });
+    emit({ type: 'assistant/message', seq: 3, data: { message: { content: [{ type: 'text', text: 'depois' }] } } });
+    await tick();
+    assert.doesNotMatch(h.sent.at(-1).text, /depois/);
+
+    controller.abort();
+    await pending;
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('without a notify route the question is refused with a reason', async () => {
+  const h = harness();
+  try {
+    const answer = await h.bridge.ask({ sessionId: 'web-session-6', question: 'q' });
+    assert.equal(answer.answered, false);
+    assert.match(answer.error, /notifyRoute is empty/);
+    assert.equal(h.sent.length, 0);
   } finally {
     h.cleanup();
   }

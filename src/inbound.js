@@ -43,6 +43,22 @@ export function extractReplyUser(message) {
 }
 
 /**
+ * Id of the message this one quotes, when it is a reply.
+ *
+ * Every message shape carries its own `contextInfo`, so a reply to an image
+ * carries the id under `imageMessage` and not under `extendedTextMessage`.
+ * Reading only the text shape is what made a quoted answer look unrelated.
+ */
+export function extractQuotedId(message) {
+  if (!message || typeof message !== 'object') return null;
+  for (const value of Object.values(message)) {
+    const id = value && typeof value === 'object' ? value.contextInfo?.stanzaId : undefined;
+    if (typeof id === 'string' && id.length > 0) return id;
+  }
+  return null;
+}
+
+/**
  * Normalize one Baileys message into the record the bridge consumes.
  * @returns normalized record, or null when the message carries nothing we use.
  */
@@ -76,6 +92,7 @@ export function normalizeInbound(raw) {
     text,
     mentioned: extractMentions(raw.message),
     replyToUser: extractReplyUser(raw.message),
+    quotedId: extractQuotedId(raw.message),
     image: image ? { mime: image.mimetype ?? 'image/jpeg' } : null,
     key: raw.key,
     raw,

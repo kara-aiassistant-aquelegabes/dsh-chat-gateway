@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.0 — 2026-12-13
+
+- A session the Web interface already holds is adopted instead of resumed. The host
+  keeps the write handle of the session it restored, so a second owner is refused as
+  `already owned by an active write handle`; the agent behind that handle is reachable
+  in-process with `ctx.agents.get()`, and the chat now keeps the same id, the same
+  history and the same title across a restart. The entry subscribes to the host
+  agent's events, queues through `followup`, never disposes it, and is dropped when
+  the host lets the agent go.
+- A group is adopted only when its JID is listed in `adoptGroupsText`. The host agent
+  carries the tool set of the preset it was created with, and the gateway's own group
+  restriction exists only on agents it created, so the operator accepts that risk by
+  listing the group. Every adoption logs that the agent came with its own tool set.
+- `whatsapp_ask`: a tool every session sees, chat or Web. It sends the question to the
+  chat named by `notifyRoute`, waits for the answer, and returns it as the tool
+  result, so a long turn keeps going instead of waiting for somebody to open the
+  browser. The answer takes a number, a label or free text, and the same tool returns
+  `timedOut` after `askTimeoutMinutes`.
+- While a question is open, the asking session reports its turn to that chat until
+  the turn ends, so the answer's follow-up arrives on the phone as well.
+- A reply that answers an open question never becomes a chat turn: the bridge
+  consumes it, acknowledges it, and resolves the question. Commands still run, and
+  the correlation uses the quoted message id, falling back to the single open
+  question in that chat.
+- The tool refuses a group chat, a delegated child, a paused channel and a missing
+  route with a reason instead of hanging, and the group agent has the tool denied.
+- `sendText` returns the key of the sent message, which is what a reply quotes.
+- `parseGatewaySessionId` reads a rotated group id (`...:group-1x2y3z`) as a group.
+  It classified that id as a direct chat, which would have made the group policy
+  and the question refusal wrong for a chat that ran `/new`.
+- The last chat a route wrote from is stored in `state.json`, because a question from
+  another session has no inbound message to answer to and the target has to survive a
+  restart.
+- 148 tests, including adoption, the host releasing an agent, a listed and an
+  unlisted group, the question round trip, free text, timeout, cancellation, the
+  turn report and the refusals.
+
 ## 0.1.41 — 2026-12-13
 
 - A mention is matched against both identities of the account, the phone number and

@@ -244,6 +244,25 @@ export const Config = z.object({
     .default('')
     .description('Models the gateway may use, one provider/model per line. Empty allows every model.')
     .volatile(),
+  adoptGroupsText: z
+    .string()
+    .default('')
+    .description(
+      'Groups allowed to take back a session the Web interface already holds, one group JID per line. A listed group reuses the host agent with its own tool set; the operator accepts that risk by listing it.',
+    )
+    .volatile(),
+  notifyRoute: z
+    .string()
+    .default('')
+    .description('Route (number or LID) that receives the questions a session sends through the WhatsApp tool. Empty turns the tool off.')
+    .volatile(),
+  askTimeoutMinutes: z
+    .number()
+    .min(1)
+    .max(1440)
+    .default(30)
+    .description('How long a question waits for an answer before the session goes on without it.')
+    .volatile(),
 });
 
 /**
@@ -351,6 +370,38 @@ export function parseJidList(text) {  const users = [];
 }
 
 const GROUP_MODES = ['mention', 'react', 'always', 'off'];
+
+/**
+ * Parse a group-id list: one JID per line, `#` starts a comment.
+ *
+ * A bare numeric id longer than a phone number is accepted too, because the
+ * group ids are copied from WhatsApp without the `@g.us` suffix all the time.
+ * @returns `{ users, problems }`
+ */
+export function parseGroupIdList(text) {
+  const users = [];
+  const problems = [];
+  for (const rawLine of String(text ?? '').split('\n')) {
+    const line = rawLine.replace(/#.*$/, '').trim();
+    if (!line) continue;
+    const parsed = parseJid(line);
+    if (parsed && parsed.kind === 'group') {
+      users.push(parsed.user);
+      continue;
+    }
+    if (parsed && parsed.kind === 'dm') {
+      problems.push(`adopt group "${line}" is a phone number, not a group JID`);
+      continue;
+    }
+    const digits = digitsOnly(line);
+    if (!line.includes('@') && digits.length > 15 && digits.length <= 30) {
+      users.push(digits);
+      continue;
+    }
+    problems.push(`adopt group "${line}" is not a valid group JID`);
+  }
+  return { users, problems };
+}
 
 /**
  * Parse the group list: one `groupJid=preset|mode[|sender,sender]` per line,
@@ -539,6 +590,19 @@ export function resolveConfig(raw = {}) {
   const allowedModels = parseModelList(field('allowedModelsText', ''));
   const defaultModel = parseModel(field('defaultModel', ''));
 
+  // A group only takes a session back when the operator listed it by hand.
+  const adoptGroups = parseGroupIdList(field('adoptGroupsText', ''));
+  problems.push(...adoptGroups.problems);
+
+  const notifyRoute = digitsOnly(field('notifyRoute', ''));
+  if (String(field('notifyRoute', '')).trim() && !notifyRoute) {
+    problems.push('notifyRoute has no digits; the question tool stays off');
+  }
+
+  const configuredTimeout = Number(field('askTimeoutMinutes', 30));
+  const askTimeoutMinutes =
+    Number.isFinite(configuredTimeout) && configuredTimeout >= 1 ? Math.min(configuredTimeout, 1440) : 30;
+
   return {
     enabled: Boolean(field('enabled', false)),
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
@@ -552,6 +616,9 @@ export function resolveConfig(raw = {}) {
     locale,
     allowedModels,
     defaultModel,
+    adoptGroups: new Set(adoptGroups.users),
+    notifyRoute,
+    askTimeoutMinutes,
     messages: {
       refusal: effectiveMessage('refusal', field('messageRefusal', ''), locale),
       paused: effectiveMessage('paused', field('messagePaused', ''), locale),

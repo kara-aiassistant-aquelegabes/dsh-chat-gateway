@@ -23,6 +23,29 @@ test('a direct message arrives with both identities and keeps the canonical one'
   assert.equal(record.chatUser, LID, 'the raw remote JID stays first for compatibility');
 });
 
+test('a reply carries the id of the message it quotes, whatever its shape', () => {
+  const textReply = normalizeInbound({
+    key: { remoteJid: `${PN}@s.whatsapp.net`, fromMe: false },
+    message: {
+      extendedTextMessage: { text: '1', contextInfo: { stanzaId: 'wamid-1', participant: `${PN}@s.whatsapp.net` } },
+    },
+  });
+  assert.equal(textReply.quotedId, 'wamid-1');
+
+  // A reply to an image carries the id under the image shape, not the text one.
+  const imageReply = normalizeInbound({
+    key: { remoteJid: `${PN}@s.whatsapp.net`, fromMe: false },
+    message: { imageMessage: { mimetype: 'image/jpeg', contextInfo: { stanzaId: 'wamid-2' } } },
+  });
+  assert.equal(imageReply.quotedId, 'wamid-2');
+
+  const plain = normalizeInbound({
+    key: { remoteJid: `${PN}@s.whatsapp.net`, fromMe: false },
+    message: { conversation: 'oi' },
+  });
+  assert.equal(plain.quotedId, null);
+});
+
 test('a group message collects the participant identities', () => {
   const record = normalizeInbound({
     key: {

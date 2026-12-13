@@ -9,6 +9,12 @@ Sessions appear in the DSH Web session list like any other session, inside the
 workspace tab you choose, so the whole exchange is auditable with the normal
 session log.
 
+Two things go past a plain chat channel. A session the Web interface already
+holds is reused instead of copied, so a restart keeps the same id and the same
+history. And any session can reach the operator on WhatsApp with `whatsapp_ask`,
+so a long task that needs a decision does not wait for somebody to look at the
+browser.
+
 Built on the MIT work of [dsh-overdrive](https://github.com/temotee2103/dsh-overdrive);
 see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
@@ -24,7 +30,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.1.31
+pnpm add github:<owner>/dsh-chat-gateway#v0.2.0
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
@@ -41,8 +47,8 @@ restart is needed.
 | Tab | What it holds |
 |---|---|
 | Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
-| Direct chats | `routesText`, `defaultDmPreset`, `strangers` |
-| Groups | `groupsText`, `groupSendersText`, `foreignGroups`, group context and images |
+| Direct chats | `routesText`, `defaultDmPreset`, `notifyRoute`, `askTimeoutMinutes`, `strangers` |
+| Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context and images |
 | Messages | the fourteen canned replies, and the list of variables they accept |
 | Group limits | hourly cap, silence window, react filter |
 
@@ -69,6 +75,9 @@ restart is needed.
 | `reactFilterKeywords` | Words that let a group message pass the react filter. |
 | `defaultModel` | Model a chat runs, as `provider/model`. Empty uses the DSH default. |
 | `allowedModelsText` | Models the gateway may use, one `provider/model` per line. Empty allows every model. |
+| `adoptGroupsText` | Groups allowed to take back a session the Web interface already holds, one group JID per line. Empty adopts no group. |
+| `notifyRoute` | Route (number or LID) that receives the questions a session sends with `whatsapp_ask`. Empty turns the tool off. |
+| `askTimeoutMinutes` | How long a question waits for an answer. Default 30, capped at 1440. |
 | `message*` | The fourteen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
@@ -238,7 +247,72 @@ the workspace path. A failure to attach is logged and never blocks the turn.
 
 A stored session whose write handle is stuck (usually left by a crash mid-turn)
 cannot be reopened, so the chat continues on `...#2`, `...#3` after the error is
-logged, instead of refusing every message.
+logged, instead of refusing every message. A session the Web interface is simply
+holding open is not stuck, and is handled by the next section.
+
+## Reusing a session the interface holds
+
+The Web interface keeps the write handle of the session it restored, and a second
+owner for one session id is refused with
+`session "..." is already owned by an active write handle`. Nothing is wedged: the
+agent is alive in the same process, and `ctx.agents.get(id)` reaches it. The gateway
+adopts that agent instead of resuming the session, so the chat keeps the same id,
+the same history and the same title, and the reply shows up in both places.
+
+| Conversation | Adopted when |
+|---|---|
+| Direct chat | always |
+| Group | only when the group is listed in `adoptGroupsText` |
+
+Adoption borrows the host's agent. The gateway subscribes to its events, queues
+messages through `followup`, and never disposes it: `/new` closes the gateway entry
+and leaves the host agent alone. When the host lets the agent go, the next message
+reopens the stored session from disk and logs `the host released session`.
+
+An adopted session keeps the prompt it was created with, so the channel note and
+`whatsapp_react` do not appear in it. The preset decides the prose, and the chat
+presets already carry the short-message rules.
+
+Listing a group is a risk the operator takes by hand. The host agent carries the
+tool set of the preset it was created with, and the gateway's own group restriction
+(no shell, no file writes, no `subagent`) exists only on agents it created. A group
+in `adoptGroupsText` therefore talks to an agent that may have `bash`, and the log
+says so on every adoption:
+`group session <id> adopted from the host with its own tool set (authorized by adoptGroupsText)`.
+
+## Asking the operator from another session
+
+`whatsapp_ask` is a tool every session sees, chat or Web. It sends the question to
+the chat named by `notifyRoute`, waits for the answer, and returns it as the tool
+result, so a turn that needed a decision keeps going instead of sitting blocked on
+a browser nobody is looking at.
+
+```json
+{
+  "question": "Publico o release?",
+  "options": [
+    { "label": "Sim" },
+    { "label": "Esperar o teste", "description": "roda a suite antes" }
+  ]
+}
+```
+
+The operator answers with the option number, with the label, or with free text; a
+number outside the list is read as free text. A reply quoting the question is
+matched to it, and when only one question is open in that chat any message answers
+it. While the question is open, the asking session reports its turn to that chat,
+so the follow-up of the answer arrives on the phone too. The report stops when the
+turn ends.
+
+The tool refuses four situations instead of hanging:
+
+- a group chat, because a decision one person makes must not be posted where
+  everyone reads it (the group agent also has the tool denied);
+- a delegated child, the same rule `ask_user_question` applies;
+- a channel that is paused, or has no `notifyRoute`, or whose route never wrote to
+  the bot (which is what gives the delivery target);
+- the deadline: after `askTimeoutMinutes` the question returns `timedOut` and the
+  turn continues without it.
 
 ## Pairing
 
@@ -270,21 +344,24 @@ Only authorized senders can run commands. `/pause` survives a restart.
 
 ## Known issues
 
-**A session held by the host cannot be reused, so a restart can open a new one.**
-When the Web interface restores a session and holds its write handle, the plugin's
-`resume` answers `session "..." is already owned by an active write handle`. That is
-an in-process claim, not a stale lock: the host owns the session, so nothing the
-plugin does can take it back. The channel keeps working by moving the chat to a
-fresh id (`...#2`), which is a new session in the list, and by suppressing the
-second identical reply so one bubble arrives. A stored session that shows this
-behaviour has usually been opened in the interface at some point; every stored
-gateway session here reports cwd `/app/data/whatsapp`, so the working directory is
-not the cause.
+**A group is taken back from the interface only when it is listed.** With the group
+missing from `adoptGroupsText`, a restart while that group session is open in the
+Web interface moves the chat to `...#2`, which is a new session in the list. Direct
+chats are always adopted.
 
-Sharing is not possible without the host exposing a takeover, so this stays a known
-issue. The workaround is to select another session in the Web interface before
-restarting the container, which stops the gateway session from being the restored
-one.
+**An adopted session keeps the host's prompt.** The channel note and
+`whatsapp_react` are installed when the gateway creates an agent, so a session it
+borrows from the interface answers with the plain preset. The preset still decides
+the prose, and the chat presets carry the short-message rules.
+
+**A question dies with the process.** The pending question lives in memory; a
+restart interrupts the turn anyway, which is DSH's standard interrupted-turn path.
+The operator also has to answer again, because the question message stays in the
+chat.
+
+**Several open questions need a quoted reply.** With two questions open in the same
+chat, a message that does not quote one of them gets a short note listing how many
+are open, and both stay waiting.
 
 ## Security
 
@@ -312,12 +389,13 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The suite has 104 cases and covers routing, identity matching, group policy,
-session ids and rotation, model resolution, text shaping and section splitting,
-state and the channel lifecycle with no socket and no DSH process. The integration
-cases drive the real bridge and runtime through fake agents; they import the
-`@deepseek-ai/*` packages the host supplies, so on a runner without them those
-cases are skipped with a stated reason instead of failing.
+The suite has 148 cases and covers routing, identity matching, group policy,
+session ids and rotation, adoption of a live agent, question rendering and parsing,
+model resolution, text shaping and section splitting, state and the channel
+lifecycle with no socket and no DSH process. The integration cases drive the real
+bridge and runtime through fake agents; they import the `@deepseek-ai/*` packages
+the host supplies, so on a runner without them those cases are skipped with a stated
+reason instead of failing.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.

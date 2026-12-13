@@ -1,0 +1,123 @@
+/**
+ * The tool a session calls to reach the operator on WhatsApp.
+ *
+ * It is registered on the plugin's own context, so every session sees it, the
+ * same way the shipped tool plugins register theirs. Two refusals keep it
+ * honest: a group chat never gets it, because a decision only one person can
+ * make must not be posted where everyone reads it, and a delegated child never
+ * gets it, for the same reason `ask_user_question` refuses one.
+ */
+
+import { defineTool } from '@deepseek-ai/dsh-tools';
+import { refusesGroup } from './questions.js';
+
+const DESCRIPTION = [
+  'Ask the operator a question on WhatsApp and wait for the answer.',
+  'Use it when a decision has to reach the person away from this interface, such as a long task that cannot continue without a choice.',
+  'The answer comes back as this result and the turn keeps going.',
+  'Not available in group chats.',
+].join(' ');
+
+/**
+ * @param {object} options
+ * @param {(input: object) => Promise<object>} options.ask the bridge entry point
+ * @param {(agent: object) => string} options.describeSession display label
+ * @param {object} [options.registry] agents registry, for the live-root check
+ * @param {(text: string) => void} [options.log]
+ */
+export function buildAskTool({ ask, describeSession, registry, log = () => {} }) {
+  return defineTool({
+    name: 'whatsapp_ask',
+    description: DESCRIPTION,
+    parameters: {
+      question: {
+        type: 'string',
+        required: true,
+        description: 'The decision to make, in one or two sentences.',
+      },
+      detail: {
+        type: 'string',
+        description: 'Supporting detail the operator needs to decide. Kept out of the option labels.',
+      },
+      options: {
+        type: 'array',
+        description: 'Selectable answers, in the order they should appear. Omit for a free-text answer.',
+        items: {
+          type: 'object',
+          additionalProperties: true,
+          properties: {
+            label: { type: 'string', required: true, description: 'Short answer label.' },
+            description: { type: 'string', description: 'One line of context for this option.' },
+          },
+        },
+      },
+      multi_select: {
+        type: 'boolean',
+        description: 'Whether more than one option may be chosen. Defaults to false.',
+      },
+      timeout_minutes: {
+        type: 'number',
+        description: 'Shorten the wait for this call, in minutes. The configured ceiling still applies.',
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          answered: { type: 'boolean', required: true },
+          selected: { type: 'array', required: true, items: { type: 'string' } },
+          custom: { type: 'string' },
+          timedOut: { type: 'boolean' },
+          cancelled: { type: 'boolean' },
+          error: { type: 'string' },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    isConcurrencySafe: () => false,
+    async execute(args, exec) {
+      const failure = (error) => ({ answered: false, selected: [], error });
+      const agent = exec?.agent;
+      const sessionId = String(agent?.session?.header?.id ?? '');
+      if (!sessionId) return failure('the call has no live session to ask from');
+      if (refusesGroup(sessionId)) {
+        return failure('whatsapp_ask is not available in a group chat: a decision one person makes must not be posted where everyone reads it');
+      }
+      if (registry && typeof registry.get === 'function' && registry.get(sessionId) !== agent) {
+        return failure('the calling session is not live; ask from the session itself');
+      }
+      if (registry && typeof registry.roots === 'function' && !registry.roots().includes(agent)) {
+        return failure('a delegated child session cannot ask the operator; put the question in your final result instead');
+      }
+      const question = String(args?.question ?? '').trim();
+      if (!question) return failure('question is required');
+      const options = Array.isArray(args?.options)
+        ? args.options
+            .map((option) => {
+              const label = String(option?.label ?? '').trim();
+              const description = String(option?.description ?? '').trim();
+              return label ? { label, ...(description ? { description } : {}) } : null;
+            })
+            .filter(Boolean)
+        : [];
+      try {
+        const answer = await ask({
+          sessionId,
+          question,
+          detail: String(args?.detail ?? '').trim(),
+          options,
+          multiSelect: Boolean(args?.multi_select),
+          timeoutMinutes: args?.timeout_minutes,
+          session: typeof describeSession === 'function' ? describeSession(agent) : sessionId,
+          signal: exec?.signal,
+        });
+        return { answered: false, selected: [], ...answer };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        log(`whatsapp_ask failed on ${sessionId}: ${reason}`);
+        return failure(`the question could not be asked: ${reason}`);
+      }
+    },
+  });
+}
