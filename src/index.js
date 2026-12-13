@@ -368,7 +368,17 @@ export function apply(ctx, rawConfig = {}) {
     );
   };
 
-  if (typeof ctx.inject === 'function') {
+  const toolsNow = typeof ctx.get === 'function' ? ctx.get('tools') : ctx.tools;
+  if (toolsNow?.register) {
+    ctx.effect(() => {
+      const dispose = registerAskTool(toolsNow);
+      return () => {
+        if (typeof dispose === 'function') dispose();
+      };
+    }, 'kara-chat-gateway: whatsapp_ask');
+  } else if (typeof ctx.inject === 'function') {
+    // `tools` may not be mounted yet when this plugin applies, the same way the
+    // HTTP surface was not. Wait for it instead of losing the registration.
     ctx.inject(['tools'], (child) => {
       child.effect(() => {
         const dispose = registerAskTool(child.tools);
@@ -378,9 +388,7 @@ export function apply(ctx, rawConfig = {}) {
       }, 'kara-chat-gateway: whatsapp_ask');
     });
   } else {
-    const tools = typeof ctx.get === 'function' ? ctx.get('tools') : ctx.tools;
-    const dispose = registerAskTool(tools);
-    if (typeof dispose === 'function') ctx.effect(() => dispose, 'kara-chat-gateway: whatsapp_ask');
+    log('the tool registry is unavailable; whatsapp_ask is not registered');
   }
 
   log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');

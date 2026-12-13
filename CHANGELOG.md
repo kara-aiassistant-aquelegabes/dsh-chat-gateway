@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 — 2026-12-13
+
+- `whatsapp_ask` is registered as soon as the tool registry exists, instead of only
+  through `ctx.inject`. The shipped tool plugins register on their own context, and
+  doing the same removes the dependency on the order the profile mounts `tools`; the
+  injected path stays as the fallback for a host where the registry arrives later.
+- 148 tests, unchanged.
+
 ## 0.2.0 — 2026-12-13
 
 - A session the Web interface already holds is adopted instead of resumed. The host
