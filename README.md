@@ -20,7 +20,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ## Requirements
 
-- DSH on the 0.2 line (`>=0.2.0-0 <0.2.2-0`)
+- DSH on the 0.3 line (`>=0.3.0-0 <0.4.0`)
 - Node.js 20 or newer
 - A WhatsApp account you are willing to link as a device. Use a secondary
   number: this is an unofficial client, WhatsApp's terms forbid it, and a ban
@@ -30,7 +30,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.2.0
+pnpm add github:<owner>/dsh-chat-gateway#v0.5.0
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's

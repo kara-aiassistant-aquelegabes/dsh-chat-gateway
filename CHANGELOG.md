@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+
+- Compatible with DSH 0.3.0-rc.1. The `@deepseek-ai/*` peer ranges moved from the
+  0.2 line to `>=0.3.0-0 <0.4.0`, which is what the runtime's plugin gate reads.
+- No call site changed. The gateway already creates and resumes agents through
+  `ctx.agents` with the `sessionId`/`resumeSessionId` options that 0.3.0
+  documents, builds messages with `createUserMessage`, identifies sessions with
+  `SessionId`, and restricts tools with `restrict({ deny })`; all four names and
+  shapes survive the upgrade.
+- `installModelSelection` is still called with the selection reference. 0.3.0
+  takes the agent context alone and owns the selection on the agent, while the
+  initial provider/model still travels in `agentOptions`, so the extra argument
+  is ignored rather than wrong.
+- 181 tests, unchanged.
+
 ## 0.4.3 — 2026-12-13
 
 - `/sessions` and `/set-session` no longer offer a session archived in the Web
