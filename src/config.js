@@ -36,6 +36,7 @@ export const DEFAULT_TURN_FAILED = PT_BR_DEFAULTS.turnFailed;
 export const DEFAULT_SESSION_LIST = PT_BR_DEFAULTS.sessionList;
 export const DEFAULT_SESSION_CHANGED = PT_BR_DEFAULTS.sessionChanged;
 export const DEFAULT_SESSION_UNKNOWN = PT_BR_DEFAULTS.sessionUnknown;
+export const DEFAULT_TURN_SUMMARY = PT_BR_DEFAULTS.turnSummary;
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -241,6 +242,13 @@ export const Config = z.object({
     .string()
     .default(DEFAULT_SESSION_UNKNOWN)
     .description('Text returned when /set-session cannot resolve the session it was given.')
+    .volatile(),
+  messageTurnSummary: z
+    .string()
+    .default(DEFAULT_TURN_SUMMARY)
+    .description(
+      'Message that carries the summary of a turn a Web session asked about. Variables: %session%, %summary%.',
+    )
     .volatile(),
   sessionGroup: z
     .string()
@@ -679,6 +687,7 @@ export function resolveConfig(raw = {}) {
       sessionList: effectiveMessage('sessionList', field('messageSessionList', ''), locale),
       sessionChanged: effectiveMessage('sessionChanged', field('messageSessionChanged', ''), locale),
       sessionUnknown: effectiveMessage('sessionUnknown', field('messageSessionUnknown', ''), locale),
+      turnSummary: effectiveMessage('turnSummary', field('messageTurnSummary', ''), locale),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),

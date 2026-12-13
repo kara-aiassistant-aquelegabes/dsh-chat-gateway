@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.1 — 2026-12-13
+
+- The chat no longer receives a labelled fragment. The model is asked to close its reply
+  with one standalone sentence, and that sentence is what the phone gets; a labelled
+  block under `Resumo:` is still read, with the label stripped, for a model that writes
+  one anyway or carries the older instruction in its context.
+- The wrapper is the `messageTurnSummary` template, so the channel speaks in its own
+  voice around the sentence ("O resto está no DSH web.") and the wording is editable on
+  the page like every other reply. A reply that already fits the cap is sent whole, with
+  no wrapper, because nothing is left behind.
+- `withheld` decides the wrapper instead of a length guess: only a single short paragraph
+  goes out bare, and every other case points at the interface.
+- 179 tests, including the closing-sentence extraction, the trailing-question skip and the
+  bare short reply.
+
 ## 0.4.0 — 2026-12-13
 
 - A session the gateway did not start no longer floods the chat with its reply. While

@@ -739,9 +739,9 @@ t('the turn that asked sends one summary and keeps the reply in the interface', 
     await tick();
 
     const summary = h.sent.at(-1);
-    assert.equal(summary.text, '*release 0.4.0*\npin atualizado e release publicado.');
+    assert.equal(summary.text, ['*release 0.4.0*', 'pin atualizado e release publicado.', '', 'O resto está no DSH web.'].join('\n'));
     assert.equal(h.sent.filter((entry) => /Explicação longa/.test(entry.text)).length, 0, 'the long reply never reaches the chat');
-    assert.match(h.logs.join('\n'), /summary from web-session-5 .*\(block\)/);
+    assert.match(h.logs.join('\n'), /summary from web-session-5 .*\(block, withheld=true\)/);
 
     // After the turn ends the session stops reporting: a new text goes nowhere.
     emit({ type: 'assistant/message', seq: 4, data: { message: { content: [{ type: 'text', text: 'depois' }] } } });
@@ -770,9 +770,9 @@ t('without a summary block the chat gets a cut reply with a pointer', async () =
     await tick();
 
     const text = h.sent.at(-1).text;
-    assert.match(text, /resposta completa no DSH web/);
+    assert.match(text, /O resto está no DSH web/);
     assert.ok(text.length < 220, `expected a cut summary, got ${text.length} chars`);
-    assert.match(h.logs.join('\n'), /\(digest\)/);
+    assert.match(h.logs.join('\n'), /\(digest, withheld=true\)/);
 
     controller.abort();
     await pending;

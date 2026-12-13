@@ -2,51 +2,36 @@
  * What the chat receives when a turn that asked a question ends.
  *
  * A session the gateway did not start keeps its long-form reply in the DSH
- * interface; the phone gets only the block the model wrote under a marker, or a
- * short excerpt of the reply when it wrote none. The marker matters because the
- * operator answers a question and then wants to know what happened next, not to
- * receive the whole answer a second time on the phone.
+ * interface; the phone gets one message that reads like a message from the
+ * channel, not like a labelled excerpt. The model is asked to close its reply
+ * with a standalone sentence, which is what the chat receives; when that fails,
+ * a short reply is sent whole and a long one is cut with a pointer at the
+ * interface.
  *
  * No DSH imports: this module is pure so the CI job can test it without the
  * harness installed.
  */
 
-import { normalizeLocale } from './message-defaults.js';
 import { plainForChat } from './text.js';
 
 /**
- * Words that open a summary block. A model writes Portuguese here; the other
- * two are accepted so a session answering in English or Spanish is not lost.
- * The match is anchored at the start of the line, so a passing mention inside a
- * sentence ("o resumo: ...") never counts.
+ * A labelled block is still accepted, for a model that writes one on its own or
+ * carries the older instruction in its context. The label never reaches the
+ * chat: the extracted block is the text after it.
  */
 const MARKER = /^\s*(?:#{1,6}\s*)?\*{0,2}(resumo|resumen|summary)\*{0,2}\s*:?[ \t]*(.*)$/i;
 
-const TEXTS = {
-  en: { pointer: '_(full reply in the DSH web interface)_' },
-  'pt-BR': { pointer: '_(resposta completa no DSH web)_' },
-  es: { pointer: '_(respuesta completa en el DSH web)_' },
-};
-
-/** Bank of texts for the channel locale. */
-export function summaryTexts(locale) {
-  return TEXTS[normalizeLocale(locale)] ?? TEXTS['pt-BR'];
-}
-
-/** Whether one line opens a summary block. */
+/** Whether one line opens a labelled block. */
 export function isSummaryMarker(line) {
   return MARKER.test(String(line ?? ''));
 }
 
 /**
- * The block a model wrote under the marker, or null.
+ * The block a model wrote under a label, or null.
  *
- * The block starts on the marker line, carries whatever follows the colon on the
+ * The block starts on the label line, carries whatever follows the colon on the
  * same line, and runs to the end of that message. A trailing `---` separator is
  * dropped: it exists to split sections, not to end a summary.
- *
- * @param {string} text one assistant message
- * @returns {string|null}
  */
 export function extractSummaryBlock(text) {
   const lines = String(text ?? '').split('\n');
@@ -66,6 +51,30 @@ export function extractSummaryBlock(text) {
   return null;
 }
 
+/** Paragraphs of one message, without separators, headings or empty lines. */
+export function paragraphsOf(text) {
+  return String(text ?? '')
+    .split(/\n{2,}/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .filter((entry) => !/^\s*-{3,}\s*$/.test(entry))
+    .filter((entry) => !/^#{1,6}\s+\S/.test(entry));
+}
+
+/**
+ * The closing paragraph of a reply.
+ *
+ * A trailing question is not a report of what happened, so when there is another
+ * paragraph before it, that one is the closing sentence.
+ */
+export function closingParagraph(text) {
+  const blocks = paragraphsOf(text);
+  if (blocks.length === 0) return null;
+  const last = blocks[blocks.length - 1];
+  if (/\?\s*$/.test(last) && blocks.length > 1) return blocks[blocks.length - 2];
+  return last;
+}
+
 /**
  * Cut text at a word or line boundary, marking the cut.
  *
@@ -81,44 +90,41 @@ export function clipText(text, limit) {
   return `${body}…`;
 }
 
-/** Prefix the summary with the session label, when there is one. */
-function withLabel(text, label) {
-  const head = String(label ?? '').trim();
-  if (!head) return text;
-  return `*${head}*\n${text}`;
-}
-
 /**
- * Compose the one message the chat receives for a finished turn.
+ * Compose the one message body the chat receives for a finished turn.
  *
- * Three outcomes, in the order the operator would want them:
- * `block` when the model wrote a summary under the marker, `whole` when the
- * reply is already short enough to be its own summary, and `digest` when a long
- * reply has to be cut with a pointer at where the rest lives.
+ * Order of preference: a labelled block the model wrote anyway, a reply that is
+ * already short enough to be its own summary, the closing paragraph, and a cut
+ * excerpt. `withheld` says whether the reply carries text the chat is not
+ * getting, which is what decides whether the wrapper points at the interface.
  *
  * @param {object} input
  * @param {string[]} input.texts assistant messages of the turn, in order
- * @param {string} [input.label] session title, shown above the summary
- * @param {string} [input.locale] channel locale
  * @param {number} [input.maxChars] ceiling for the summary body
- * @returns {{ text: string, mode: 'block'|'whole'|'digest'|'none' }}
+ * @returns {{ text: string, mode: 'block'|'whole'|'closing'|'digest'|'none', withheld: boolean }}
  */
-export function composeTurnSummary({ texts, label, locale, maxChars = 600 }) {
+export function composeTurnSummary({ texts, maxChars = 600 }) {
   const list = (Array.isArray(texts) ? texts : [])
     .map((entry) => plainForChat(String(entry ?? '')).trim())
     .filter((entry) => entry.length > 0);
-  if (list.length === 0) return { text: '', mode: 'none' };
+  if (list.length === 0) return { text: '', mode: 'none', withheld: false };
   const limit = Math.max(40, Math.floor(Number(maxChars) || 600));
+  // Anything but a single short paragraph leaves text behind: the marker line, the
+  // paragraphs before the closing one, or the cut tail. That is what the wrapper's
+  // pointer at the interface is for.
+  const keep = (text, mode) => ({ text, mode, withheld: mode !== 'whole' });
 
   for (let index = list.length - 1; index >= 0; index -= 1) {
     const block = extractSummaryBlock(list[index]);
-    if (block) return { text: withLabel(clipText(block, limit), label), mode: 'block' };
+    if (block) return keep(clipText(block, limit), 'block');
   }
 
   const last = list[list.length - 1];
-  if (last.length <= limit) return { text: withLabel(last, label), mode: 'whole' };
+  const paragraphs = paragraphsOf(last);
+  if (list.length === 1 && paragraphs.length <= 1 && last.length <= limit) return keep(last, 'whole');
 
-  const pointer = summaryTexts(locale).pointer;
-  const room = Math.max(40, limit - pointer.length - 2);
-  return { text: withLabel(`${clipText(last, room)}\n${pointer}`, label), mode: 'digest' };
+  const closing = closingParagraph(last);
+  if (closing && closing.length <= limit) return keep(closing, 'closing');
+
+  return keep(clipText(last, limit), 'digest');
 }

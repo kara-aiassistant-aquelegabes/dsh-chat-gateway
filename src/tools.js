@@ -17,13 +17,13 @@ const DESCRIPTION = [
   'The message carries the question and the numbered options; the operator answers with a number, the label, or free text, preferably quoting the message.',
   'If nobody answers before the timeout, the message is revoked and the question moves to the interface card, where the session keeps waiting.',
   'The answer comes back as this result and the turn keeps going.',
-  'When the operator answers on the phone, that phone receives only the summary you write: end your reply with a line starting with "Resumo:" followed by at most three lines. The rest of the reply stays in the interface.',
+  'When the operator answers on the phone, that phone receives only your closing sentence: end the reply with one standalone sentence, two at most, saying what you did and the state it left, written so it reads on its own. No label and no heading. Everything before it stays in the interface.',
   'Not available in group chats.',
 ].join(' ');
 
 /** What the result tells the model when the phone is the one reporting back. */
 const FORWARD_SUMMARY =
-  'The phone receives only the summary block: end your reply with a line starting with "Resumo:" and no more than three lines saying what you did and the state it left. The rest of the reply stays in the interface.';
+  'The phone receives only your closing sentence: end the reply with one standalone sentence, two at most, saying what you did and the state it left, written so it reads on its own on a phone. No label and no heading. The rest of the reply stays in the interface.';
 
 /**
  * @param {object} options

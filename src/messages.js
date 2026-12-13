@@ -27,4 +27,5 @@ export const TEMPLATE_VARIABLES = [
   'count',
   'current',
   'sessions',
+  'summary',
 ];

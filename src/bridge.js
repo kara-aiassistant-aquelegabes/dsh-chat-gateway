@@ -788,18 +788,22 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     bridged.delete(sessionId);
     if (!entry) return;
     const snapshot = getSnapshot();
-    const summary = composeTurnSummary({
-      texts: entry.texts ?? [],
-      label: entry.label,
-      locale: snapshot.locale,
-      maxChars: snapshot.summaryMaxChars,
-    });
+    const summary = composeTurnSummary({ texts: entry.texts ?? [], maxChars: snapshot.summaryMaxChars });
     if (!summary.text) {
       log(`summary for ${sessionId} has nothing to send`);
       return;
     }
-    log(`summary from ${sessionId} to ${jid}: ${summary.text.length} chars (${summary.mode})`);
-    await send(jid, summary.text);
+    const label = String(entry.label ?? '').trim();
+    // A reply the chat did not receive in full gets the channel's own sentence
+    // around the summary, so it never reads as a fragment cut out of a document.
+    // A reply that already fits needs no wrapper at all.
+    let body = label ? `*${label}*\n${summary.text}` : summary.text;
+    if (summary.withheld) {
+      const rendered = renderTemplate(snapshot.messages.turnSummary, { session: label, summary: summary.text });
+      body = label ? rendered : rendered.replace(/^\s*\n+/, '');
+    }
+    log(`summary from ${sessionId} to ${jid}: ${summary.text.length} chars (${summary.mode}, withheld=${summary.withheld})`);
+    await send(jid, body);
   }
 
   function wire() {

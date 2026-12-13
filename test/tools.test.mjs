@@ -37,7 +37,7 @@ t('the description names the channel first and separates it from the interface c
   assert.match(description, /card here/);
   assert.match(description, /reaches the phone/);
   assert.match(description, /Not available in group chats/);
-  assert.match(description, /Resumo:/, 'the summary convention is stated in the description');
+  assert.match(description, /closing sentence/, 'the closing-sentence convention is stated in the description');
   assert.equal(tool.name, 'whatsapp_ask');
 });
 
@@ -163,7 +163,7 @@ t('an answer from the phone carries its source and asks for the summary block', 
   const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
   assert.equal(value.source, 'whatsapp');
   assert.equal(value.answered, true);
-  assert.match(value.forward, /Resumo:/);
+  assert.match(value.forward, /closing sentence/);
   assert.match(value.forward, /interface/);
 });
 

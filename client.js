@@ -52,6 +52,7 @@ window.__ModuleLoader__.load({
         sessionList: '*Available sessions*\ncurrent: %current%\n%sessions%\nUse /set-session <number|id|last> or /set-session off',
         sessionChanged: 'Session changed to %session%',
         sessionUnknown: 'I could not find the session %session%. Use /sessions and try again.',
+        turnSummary: '*%session%*\n%summary%\n\nThe rest is in the DSH web.',
       },
       'pt-BR': {
         help: '*Comandos do canal*\n- /help mostra esta lista\n- /new encerra a sessão atual e abre outra\n- /ping mostra o estado da conexão\n- /pause cala o canal até /resume\n- /resume reabre o canal\n- /send <caminho> envia um arquivo local para este chat\n- /model lista os modelos e troca o deste chat\n- /sessions lista as sessões e mostra em qual este chat está\n- /set-session vincula este chat a outra sessão, ou volta com off',
@@ -71,6 +72,7 @@ window.__ModuleLoader__.load({
         sessionList: '*Sessões disponíveis*\natual: %current%\n%sessions%\nUse /set-session <número|id|last> ou /set-session off',
         sessionChanged: 'Sessão alterada para %session%',
         sessionUnknown: 'Não encontrei a sessão %session%. Use /sessions e tente de novo.',
+        turnSummary: '*%session%*\n%summary%\n\nO resto está no DSH web.',
       },
       es: {
         help: '*Comandos del canal*\n- /help muestra esta lista\n- /new cierra la sesión actual y abre otra\n- /ping muestra el estado de la conexión\n- /pause silencia el canal hasta /resume\n- /resume reabre el canal\n- /send <ruta> envía un archivo local a este chat\n- /model lista los modelos y cambia el de este chat\n- /sessions lista las sesiones y muestra en cuál está este chat\n- /set-session vincula este chat a otra sesión, o vuelve con off',
@@ -90,6 +92,7 @@ window.__ModuleLoader__.load({
         sessionList: '*Sesiones disponibles*\nactual: %current%\n%sessions%\nUsa /set-session <número|id|last> o /set-session off',
         sessionChanged: 'Sesión cambiada a %session%',
         sessionUnknown: 'No encontré la sesión %session%. Usa /sessions e inténtalo de nuevo.',
+        turnSummary: '*%session%*\n%summary%\n\nEl resto está en el DSH web.',
       },
     };
 
@@ -115,6 +118,7 @@ window.__ModuleLoader__.load({
       { name: 'models', en: 'the numbered list of allowed models', 'pt-BR': 'a lista numerada de modelos permitidos', es: 'la lista numerada de modelos permitidos' },
       { name: 'current', en: 'the session this chat is using', 'pt-BR': 'a sessao que este chat esta usando', es: 'la sesion que usa este chat' },
       { name: 'sessions', en: 'the numbered list of sessions, one per line', 'pt-BR': 'a lista numerada de sessoes, uma por linha', es: 'la lista numerada de sesiones, una por linea' },
+      { name: 'summary', en: 'the sentence the session wrote about the turn', 'pt-BR': 'a frase que a sessao escreveu sobre o turno', es: 'la frase que la sesion escribio sobre el turno' },
     ];
 
     /** Whether a stored text is empty or still one of the shipped defaults. */
@@ -194,6 +198,7 @@ window.__ModuleLoader__.load({
       messageSessionList: 'Text returned by /sessions',
       messageSessionChanged: 'Text returned when /set-session switches the session',
       messageSessionUnknown: 'Text returned when /set-session cannot find the session',
+      messageTurnSummary: 'Message that carries the summary of a turn a Web session asked about',
       messagesHint: 'Every field accepts the variables listed below, written as %name%.',
       varsTitle: 'Available variables',
       varsHint: 'Write them as %name% inside any reply. A name that does not exist stays as written, so a typo shows up in the chat.',
@@ -287,6 +292,7 @@ window.__ModuleLoader__.load({
       messageSessionList: 'Texto retornado por /sessions',
       messageSessionChanged: 'Texto retornado quando /set-session troca a sessao',
       messageSessionUnknown: 'Texto retornado quando /set-session nao encontra a sessao',
+      messageTurnSummary: 'Mensagem que leva o resumo de um turno que uma sessao da web perguntou',
       messagesHint: 'Todo campo aceita as variaveis listadas abaixo, escritas como %nome%.',
       varsTitle: 'Variaveis disponiveis',
       varsHint: 'Escreva como %nome% dentro de qualquer mensagem. Um nome que nao existe fica literal, entao erro de digitacao aparece no chat.',
@@ -380,6 +386,7 @@ window.__ModuleLoader__.load({
       messageSessionList: 'Texto devuelto por /sessions',
       messageSessionChanged: 'Texto devuelto cuando /set-session cambia la sesión',
       messageSessionUnknown: 'Texto devuelto cuando /set-session no encuentra la sesión',
+      messageTurnSummary: 'Mensaje que lleva el resumen de un turno que preguntó una sesión de la web',
       messagesHint: 'Cada campo acepta las variables listadas abajo, escritas como %nombre%.',
       varsTitle: 'Variables disponibles',
       varsHint: 'Escríbelas como %nombre% dentro de cualquier mensaje. Un nombre que no existe queda literal, así que una errata se ve en el chat.',
@@ -461,6 +468,7 @@ window.__ModuleLoader__.load({
       { key: 'messageSessionList', message: 'sessionList', vars: '%current%, %sessions%', path: ['messageSessionList'], kind: 'area', label: 'messageSessionList', tab: 'messages' },
       { key: 'messageSessionChanged', message: 'sessionChanged', vars: '%session%', path: ['messageSessionChanged'], kind: 'area', label: 'messageSessionChanged', tab: 'messages' },
       { key: 'messageSessionUnknown', message: 'sessionUnknown', vars: '%session%', path: ['messageSessionUnknown'], kind: 'area', label: 'messageSessionUnknown', tab: 'messages' },
+      { key: 'messageTurnSummary', message: 'turnSummary', vars: '%session%, %summary%', path: ['messageTurnSummary'], kind: 'area', label: 'messageTurnSummary', tab: 'messages' },
       // Rendered by the model block on the Channel tab, kept here so the change
       // set and the save path cover them like every other field.
       { key: 'defaultModel', path: ['defaultModel'], kind: 'text', label: 'defaultModel', tab: 'channel', hidden: true },

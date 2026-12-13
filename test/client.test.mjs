@@ -223,7 +223,7 @@ test('the page labels follow the DSH interface language, not the plugin locale',
 test('every reply field declares the variables it accepts', () => {
   const { module } = loadClient();
   const fields = module.helpers.fields.filter((field) => field.message);
-  assert.equal(fields.length, 17, 'all seventeen canned replies are editable');
+  assert.equal(fields.length, 18, 'all eighteen canned replies are editable');
   for (const field of fields) {
     assert.ok(field.vars && field.vars.includes('%'), `${field.key} must list its variables`);
   }
@@ -236,9 +236,9 @@ test('every reply field declares the variables it accepts', () => {
 test('the variables section documents every placeholder in three languages', () => {
   const { module } = loadClient();
   const variables = module.helpers.variables;
-  assert.equal(variables.length, 14);
+  assert.equal(variables.length, 15);
   const names = variables.map((entry) => entry.name);
-  for (const name of ['connected_status', 'owned_number', 'preset', 'session', 'chat', 'command', 'path', 'error', 'reason', 'model', 'active', 'models', 'current', 'sessions']) {
+  for (const name of ['connected_status', 'owned_number', 'preset', 'session', 'chat', 'command', 'path', 'error', 'reason', 'model', 'active', 'models', 'current', 'sessions', 'summary']) {
     assert.ok(names.includes(name), name);
   }
   for (const entry of variables) {

@@ -46,6 +46,7 @@ const EN = {
   ].join('\n'),
   sessionChanged: 'Session changed to %session%',
   sessionUnknown: 'I could not find the session %session%. Use /sessions and try again.',
+  turnSummary: ['*%session%*', '%summary%', '', 'The rest is in the DSH web.'].join('\n'),
 };
 
 const PT_BR = {
@@ -82,6 +83,7 @@ const PT_BR = {
   ].join('\n'),
   sessionChanged: 'Sessão alterada para %session%',
   sessionUnknown: 'Não encontrei a sessão %session%. Use /sessions e tente de novo.',
+  turnSummary: ['*%session%*', '%summary%', '', 'O resto está no DSH web.'].join('\n'),
 };
 
 const ES = {
@@ -118,6 +120,7 @@ const ES = {
   ].join('\n'),
   sessionChanged: 'Sesión cambiada a %session%',
   sessionUnknown: 'No encontré la sesión %session%. Usa /sessions e inténtalo de nuevo.',
+  turnSummary: ['*%session%*', '%summary%', '', 'El resto está en el DSH web.'].join('\n'),
 };
 
 /** Every default text, keyed by locale. */

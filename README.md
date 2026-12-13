@@ -49,7 +49,7 @@ restart is needed.
 | Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
 | Direct chats | `routesText`, `defaultDmPreset`, `notifyRoute`, `askTimeoutMinutes`, `bridgeReply`, `summaryMaxChars`, `strangers` |
 | Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context and images |
-| Messages | the seventeen canned replies, and the list of variables they accept |
+| Messages | the eighteen canned replies, and the list of variables they accept |
 | Group limits | hourly cap, silence window, react filter |
 
 | Field | Meaning |
@@ -80,7 +80,7 @@ restart is needed.
 | `askTimeoutMinutes` | How long the chat waits before the question moves to the Web interface. Default 30, capped at 1440. |
 | `bridgeReply` | What a chat receives from a session the gateway did not name, when that session asked a question there: `summary` (default) or `full`. |
 | `summaryMaxChars` | Longest summary sent to a chat, in characters. Default 600, range 80 to 3500. |
-| `message*` | The seventeen canned replies, each a template. See below. |
+| `message*` | The eighteen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
 punctuation, a full JID (`5511999999999@s.whatsapp.net`) or the 15-digit linked
@@ -103,7 +103,7 @@ do. A reply you edited keeps your text in every language, and an empty field
 always resolves to the default. The page shows the text that will actually be
 sent, so the switch is visible before saving.
 
-### The seventeen replies
+### The eighteen replies
 
 | Field | Sent when | Variables |
 |---|---|---|
@@ -124,6 +124,7 @@ sent, so the switch is visible before saving.
 | `messageSessionList` | `/sessions`, and `/set-session` with no argument | `%current%`, `%sessions%` |
 | `messageSessionChanged` | `/set-session` moved the chat to another session | `%session%` |
 | `messageSessionUnknown` | `/set-session` could not open the session it was given | `%session%` |
+| `messageTurnSummary` | the closing message of a turn a Web session asked about | `%session%`, `%summary%` |
 
 `%owned_number%` is always masked to the last four digits, whatever the template
 says, so a reply cannot leak the channel's own number.
@@ -373,22 +374,31 @@ question is open in that chat any message answers it.
 answered and `web` when the chat message expired and the card took over, so a caller
 can tell the two apart without guessing.
 
-**The phone receives the summary of the turn, never the reply.** A session the gateway
-did not start writes for the interface it lives in, and that text used to be forwarded
-to the chat message by message. It is not any more: while the turn runs, the chat keeps
-only the typing indicator, and when the turn ends one message arrives with the block
-the model wrote under a line starting with `Resumo:` (`Resumen:` and `Summary:` are
-accepted too), capped at `summaryMaxChars`. The tool result carries `forward` when the
-phone is the one waiting, which is how the model learns the convention at the moment
-it matters. With no such block, the last reply is sent whole when it already fits the
-cap, and otherwise cut at a word boundary with a pointer to the interface. `bridgeReply:
-full` restores the old forwarding for an install that prefers it.
+**The phone receives the closing sentence of the turn, never the reply.** A session the
+gateway did not start writes for the interface it lives in, and that text used to be
+forwarded to the chat message by message. It is not any more: while the turn runs, the
+chat keeps only the typing indicator, and when the turn ends one message arrives with
+the sentence the model wrote to close its reply, capped at `summaryMaxChars`. The tool
+result carries `forward` when the phone is the one waiting, which is how the model
+learns the convention at the moment it matters: a standalone sentence, no label and no
+heading, so it reads on a phone by itself.
+
+When the reply carries text the chat is not getting, the message is the `messageTurnSummary`
+template around that sentence, which is where the channel speaks in its own voice:
 
 ```
 *DSH Chat Gateway*
 
-Resumo: pin atualizado, suíte verde, release publicado.
+Release publicado e pin movido para 0.4.1.
+
+O resto está no DSH web.
 ```
+
+A reply that already fits is sent whole, with no wrapper, because there is nothing left
+behind. With no usable closing sentence, the last paragraph is cut at a word boundary
+and the same pointer appears. A labelled block under `Resumo:`, `Resumen:` or `Summary:`
+is still read and the label is stripped, for a model that writes one on its own.
+`bridgeReply: full` restores the old forwarding for an install that prefers it.
 
 The report stops when the turn ends: a later turn of the same session is not mirrored,
 even if it writes something. A chat that wants to keep talking to that session says so
