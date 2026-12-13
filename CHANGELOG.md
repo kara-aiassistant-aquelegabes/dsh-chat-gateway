@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.2 — 2026-12-13
+
+- The tool description now starts with the channel ("Send a message to the operator's
+  WhatsApp chat and wait for the reply") and names `ask_user_question` as the
+  interface alternative, so a model choosing between two ask tools prefers this one
+  when the person is away.
+- Investigated first, and the premise was wrong: an old session is not missing the
+  tool. A session created on 11/12 and one created on 13/12 carried byte-identical
+  tool lists (142 tools, same hash, same schema), the old one logged
+  `tool-addition: whatsapp_ask`, and both ran the same model route. What differed was
+  the model's choice in the long conversation, not the catalog.
+- The parameter descriptions say what the phone needs: the decision written to be read
+  there, context kept out of the option lines, and the `(Recommended)` marker the
+  channel moves after the description.
+- The README records the evidence, so "an old session cannot use a new tool" does not
+  become folklore.
+- 156 tests, including the description's shape and the words that separate the two
+  ask tools.
+
 ## 0.3.1 — 2026-12-13
 
 - Cancelling the turn in the interface now revokes the chat question as well. The

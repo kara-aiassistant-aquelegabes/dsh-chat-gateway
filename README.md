@@ -287,6 +287,17 @@ the chat named by `notifyRoute` as an ordinary message, waits for the answer, an
 returns it as the tool result, so a turn that needed a decision keeps going instead
 of sitting blocked on a browser nobody is looking at.
 
+A tool registered while a session is already open still reaches that session. The
+loop assembles the tool list per request: `dsh-agent-loop` passes `assembly.tools` to
+`buildRequest`, which puts that same array on the request and records it in the
+session's `request/header`, and a session that gained a tool also logs a
+`developer/message` with `tool-addition`. Measured on 2026-12-13: one session created
+on 11/12 and one created on 13/12 carried byte-identical lists, 142 tools with the
+same hash and the same `whatsapp_ask` schema. The description states the channel
+first and names `ask_user_question` as the interface alternative because choosing
+between two near-identical ask tools is where a model slips, not because an old
+session lacks the tool.
+
 ```json
 {
   "question": "Quais dessas opções devo seguir?",
@@ -413,7 +424,7 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The suite has 155 cases and covers routing, identity matching, group policy,
+The suite has 156 cases and covers routing, identity matching, group policy,
 session ids and rotation, adoption of a live agent, question rendering and parsing,
 the expiry hand-off to the interface, model resolution, text shaping and section
 splitting, state and the channel lifecycle with no socket and no DSH process. The

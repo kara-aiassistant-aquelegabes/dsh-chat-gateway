@@ -12,10 +12,10 @@ import { defineTool } from '@deepseek-ai/dsh-tools';
 import { refusesGroup } from './questions.js';
 
 const DESCRIPTION = [
-  'Ask the operator a question on WhatsApp and wait for the answer.',
-  'Use it when a decision has to reach the person away from this interface, such as a long task that cannot continue without a choice.',
-  'The question arrives as a chat message with numbered options; the operator answers with a number, the label, or free text, preferably quoting the message.',
-  'If nobody answers before the timeout, the message is revoked and the question moves to this interface, where it keeps waiting.',
+  "Send a message to the operator's WhatsApp chat and wait for the reply.",
+  'Use this instead of ask_user_question whenever the person is away from this interface: that tool shows a card here, this one reaches the phone.',
+  'The message carries the question and the numbered options; the operator answers with a number, the label, or free text, preferably quoting the message.',
+  'If nobody answers before the timeout, the message is revoked and the question moves to the interface card, where the session keeps waiting.',
   'The answer comes back as this result and the turn keeps going.',
   'Not available in group chats.',
 ].join(' ');
@@ -37,15 +37,16 @@ export function buildAskTool({ ask, describeSession, escalate, registry, log = (
       question: {
         type: 'string',
         required: true,
-        description: 'The decision to make, in one or two sentences.',
+        description: 'The decision, written to be read on a phone, in one or two sentences.',
       },
       detail: {
         type: 'string',
-        description: 'Supporting detail the operator needs to decide. Kept out of the option labels.',
+        description: 'Context the phone needs to decide. Kept out of the option lines.',
       },
       options: {
         type: 'array',
-        description: 'Selectable answers, in the order they should appear. Omit for a free-text answer.',
+        description:
+          'Selectable answers, in the order they should appear, the recommended one first. Append "(Recommended)" to its label; the channel moves the marker after the description and localizes it.',
         items: {
           type: 'object',
           additionalProperties: true,
@@ -61,7 +62,7 @@ export function buildAskTool({ ask, describeSession, escalate, registry, log = (
       },
       timeout_minutes: {
         type: 'number',
-        description: 'Shorten the wait for this call, in minutes. The configured ceiling still applies.',
+        description: 'Shorten the wait in the chat before the question moves to the interface, in minutes.',
       },
     },
     output: {

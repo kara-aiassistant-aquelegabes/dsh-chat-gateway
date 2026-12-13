@@ -29,6 +29,17 @@ function call(toolDef, args, agent, signal = new AbortController().signal) {
   return toolDef.execute(args, { agent, signal });
 }
 
+t('the description names the channel first and separates it from the interface card', () => {
+  const tool = buildAskTool({ ask: async () => ({}) });
+  const description = String(tool.description ?? '');
+  assert.match(description, /^Send a message to the operator's WhatsApp chat/, description.slice(0, 60));
+  assert.match(description, /ask_user_question/);
+  assert.match(description, /card here/);
+  assert.match(description, /reaches the phone/);
+  assert.match(description, /Not available in group chats/);
+  assert.equal(tool.name, 'whatsapp_ask');
+});
+
 t('the tool asks the bridge and returns the answer', async () => {
   const seen = [];
   const tool = buildAskTool({
