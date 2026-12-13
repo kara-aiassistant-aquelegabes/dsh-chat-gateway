@@ -276,10 +276,13 @@ this chat, and `/set-session off` puts the chat back on its own id. With no argu
 printed, so a number from a list older than ten minutes is refused instead of opening
 some other session.
 
-The list only carries what this operator may open: sessions of the configured
-workspace, without subagent children or fork seeds, and without the direct sessions of
-another authorized person. The binding is stored in `state.json`, so it survives a
-restart.
+The list only carries what this operator may open: sessions whose stored working
+directory is the one the gateway runs in (`sessionGroup` when it is set, `workspace`
+otherwise), without subagent children or fork seeds, and without the direct sessions of
+another authorized person. That directory is the whole rule: a session created elsewhere
+is answered as unknown instead of failing later with the host's workspace refusal, and
+comparing against `workspace` alone refuses every chat session of an install that groups
+them in a subfolder. The binding is stored in `state.json`, so it survives a restart.
 
 A session bound this way keeps its own prompt. It answers with the whole reply, in the
 style of the interface it was created for, because the channel note is a section of the

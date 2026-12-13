@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.2 — 2026-12-13
+
+- Fixed a live bug: `/set-session` refused every real session with "could not find that
+  session". The bridge compared the stored cwd against `workspace`, but a chat session
+  runs in `sessionGroup` when it is set, which is the value `/sessions` already used to
+  list them. The directory check moved into `runtime.statSession`, which knows the
+  runtime root, and the bridge checks only the owner now.
+- A regression test covers the production shape: `workspace` at the parent directory and
+  the sessions stored under `sessionGroup`.
+- The README states which directory a session has to belong to before a chat can bind it.
+- 180 tests.
+
 ## 0.4.1 — 2026-12-13
 
 - The chat no longer receives a labelled fragment. The model is asked to close its reply

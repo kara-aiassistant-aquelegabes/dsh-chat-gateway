@@ -185,14 +185,23 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return rows.slice(0, size);
   }
 
-  /** Header of one stored session, for validating a binding before it is written. */
+  /**
+   * Header of one stored session, for validating a binding before it is written.
+   *
+   * A session carries the working directory it was created in, and the gateway
+   * can only open one from the directory it runs in (`sessionGroup` when set,
+   * `workspace` otherwise). Anything else is answered as unknown here, instead
+   * of failing at the first message with the host's workspace refusal.
+   */
   async function statSession(id) {
     const persistence = get('sessionPersistence');
     if (!persistence?.stat || !id) return null;
     try {
       const snapshot = await persistence.stat(SessionId(String(id)));
       if (!snapshot?.header) return null;
-      return { id: String(snapshot.header.id ?? id), cwd: snapshot.header.cwd ?? null };
+      const stored = snapshot.header.cwd ?? null;
+      if (stored && resolve(String(stored)) !== resolve(sessionWorkspace())) return null;
+      return { id: String(snapshot.header.id ?? id), cwd: stored };
     } catch {
       return null;
     }

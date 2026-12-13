@@ -154,7 +154,7 @@ function harness(overrides = {}, options = {}) {
     });
 
   const runtime = createRuntime(ctx, {
-    cwd: '/app/data',
+    cwd: options.cwd ?? '/app/data',
     sessionPrefix: 'chat',
     log: (line) => logs.push(line),
     getSnapshot: snapshot,
@@ -887,6 +887,29 @@ t('/set-session refuses an id it cannot open', async () => {
     // A number without a fresh /sessions menu is refused as stale.
     await h.bridge.handleInbound(dm(AUTH, '/set-session 3'));
     assert.match(h.sent.at(-1).text, /Não encontrei a sessão #3/);
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('a binding works when the session group differs from the configured workspace', async () => {
+  // The production shape: `workspace` is /app/data and `sessionGroup` is
+  // /app/data/whatsapp, so the runtime runs in the subfolder and every stored
+  // session carries it as cwd. Comparing against `workspace` refused every real
+  // session, which is what a live test caught.
+  const h = harness({ notifyRoute: AUTH, workspace: '/app/data' }, { cwd: '/app/data/whatsapp' });
+  try {
+    const own = `chat:whatsapp:${AUTH}:${AUTH}`;
+    h.storedSessions.push({ id: own, createdAt: Date.now(), cwd: '/app/data/whatsapp' });
+    // The host holds the chat session, the way the Web interface can.
+    const host = hostAgent(own, { cwd: '/app/data/whatsapp' });
+    h.liveAgents.set(own, host.agent);
+
+    await h.bridge.handleInbound(dm(AUTH, '/sessions'));
+    await h.bridge.handleInbound(dm(AUTH, '/set-session 1'));
+
+    assert.match(h.sent.at(-1).text, new RegExp(`Sessão alterada para ${own}`));
+    assert.doesNotMatch(h.logs.join('\n'), /refused/);
   } finally {
     h.cleanup();
   }

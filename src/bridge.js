@@ -7,7 +7,7 @@
  * the per-chat context ring and answers the chat commands.
  */
 
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { anyGroupSenderAllowed, groupFor, routeForAny } from './config.js';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
@@ -517,15 +517,16 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         } else {
           wantedId = argument;
         }
+        // The runtime answers null for an id it cannot open, including a session
+        // created in another working directory: it knows its own root, and the
+        // configured `workspace` is not it once `sessionGroup` names a subfolder.
         const target = wantedId ? await runtime.statSession?.(wantedId) : null;
-        const configured = String(snapshot.workspace ?? '').trim();
-        const rightWorkspace = !configured || !target?.cwd || resolve(String(target.cwd)) === resolve(configured);
         // A session of another chat is not this operator's to open: binding it
         // would hand one conversation's context to another number. The chat
         // identity is the channel segment, which `/new` never rewrites.
         const owner = target ? parseGatewaySessionId(target.id) : null;
         const ownChat = !owner || owner.channel === canonicalUser;
-        if (!target || !rightWorkspace || !ownChat) {
+        if (!target || !ownChat) {
           log(`session binding for ${canonicalUser} refused: ${wantedId ?? '(none)'}`);
           await send(chatJid, renderTemplate(messages.sessionUnknown, { ...base, session: wantedId ?? argument }));
           return true;
