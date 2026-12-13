@@ -17,8 +17,13 @@ const DESCRIPTION = [
   'The message carries the question and the numbered options; the operator answers with a number, the label, or free text, preferably quoting the message.',
   'If nobody answers before the timeout, the message is revoked and the question moves to the interface card, where the session keeps waiting.',
   'The answer comes back as this result and the turn keeps going.',
+  'When the operator answers on the phone, that phone receives only the summary you write: end your reply with a line starting with "Resumo:" followed by at most three lines. The rest of the reply stays in the interface.',
   'Not available in group chats.',
 ].join(' ');
+
+/** What the result tells the model when the phone is the one reporting back. */
+const FORWARD_SUMMARY =
+  'The phone receives only the summary block: end your reply with a line starting with "Resumo:" and no more than three lines saying what you did and the state it left. The rest of the reply stays in the interface.';
 
 /**
  * @param {object} options
@@ -73,6 +78,12 @@ export function buildAskTool({ ask, describeSession, escalate, registry, log = (
           answered: { type: 'boolean', required: true },
           selected: { type: 'array', required: true, items: { type: 'string' } },
           custom: { type: 'string' },
+          source: {
+            type: 'string',
+            description:
+              "Which channel produced the answer: 'whatsapp' when the phone answered, 'web' when the question expired in the chat and the interface card answered.",
+          },
+          forward: { type: 'string', description: 'Present when the phone is waiting for the summary of this turn.' },
           timedOut: { type: 'boolean' },
           cancelled: { type: 'boolean' },
           error: { type: 'string' },
@@ -127,7 +138,11 @@ export function buildAskTool({ ask, describeSession, escalate, registry, log = (
           if (handed) return { answered: false, selected: [], ...handed };
           return { answered: false, selected: [], timedOut: true, error: 'no answer in the chat and the interface could not take the question' };
         }
-        return { answered: false, selected: [], ...answer };
+        // The phone that answered is the one that has to hear the outcome, and it
+        // hears only the summary block: the whole reply belongs to the interface.
+        const result = { answered: false, selected: [], ...answer };
+        if (result.answered && result.source === 'whatsapp') result.forward = FORWARD_SUMMARY;
+        return result;
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         log(`whatsapp_ask failed on ${sessionId}: ${reason}`);

@@ -7,15 +7,29 @@
  * the per-chat context ring and answers the chat commands.
  */
 
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { anyGroupSenderAllowed, groupFor, routeForAny } from './config.js';
 import { deriveOutbound } from './derive.js';
 import { decideInbound } from './groups.js';
 import { dmSessionId, groupSessionId, jidForSession, parseGatewaySessionId } from './keys.js';
 import { renderTemplate } from './messages.js';
-import { sessionTitleText } from './titles.js';
+import { composeTurnSummary } from './summary.js';
+import { defaultZone, sessionTitleText } from './titles.js';
 import { chooseModel, formatModel, parseModel, resolveModel } from './models.js';
-import { acquireTurn, countTurns, isPaused, lastDmFor, sessionForChat, setLastDm, setPaused, setSessionForChat } from './state.js';
+import {
+  acquireTurn,
+  countTurns,
+  isPaused,
+  lastAskerFor,
+  lastDmFor,
+  sessionForChat,
+  sessionMenuFor,
+  setLastAsker,
+  setLastDm,
+  setPaused,
+  setSessionForChat,
+  setSessionMenu,
+} from './state.js';
 import { chunkText, maskPhone, plainForChat, splitSections } from './text.js';
 import { describeAnswer, fillTemplate, parseAnswer, questionTexts, renderQuestion } from './questions.js';
 
@@ -39,6 +53,10 @@ const CONTENT_WINDOW_MS = 1500;
 const OUTBOUND_WINDOW_MS = 2000;
 /** How long a session keeps reporting a chat after asking a question there. */
 const BRIDGE_TTL_MS = 60 * 60 * 1000;
+/** How many sessions `/sessions` prints, and `/set-session <n>` accepts. */
+const SESSION_MENU_SIZE = 8;
+/** How long the printed numbering stays valid, so a stale number is refused. */
+const SESSION_MENU_TTL_MS = 10 * 60 * 1000;
 
 /**
  * Create the bridge.
@@ -78,10 +96,18 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   const pendingQuestions = new Map();
   /**
    * Sessions whose turn reports to a chat because a question was asked there.
-   * The entry lives until the turn ends, so the answer's follow-up reaches the
-   * phone that asked for it.
+   * The entry lives until the turn ends, so the summary of the turn reaches the
+   * phone that answered the question.
    */
   const bridged = new Map();
+  /**
+   * Sessions running a turn that an inbound chat message started.
+   *
+   * A chat bound with `/set-session` to a session that is not a gateway chat has
+   * no id shape to route by, so the turn itself says where the answer goes and
+   * whether it keeps the whole reply.
+   */
+  const chatTurns = new Set();
 
   /**
    * Give a chat a fresh session id.
@@ -199,7 +225,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     }
     removePending(record.chatJid, entry);
     await send(record.chatJid, fillTemplate(texts.answered, { answer: describeAnswer(parsed) }));
-    entry.finish({ answered: true, selected: parsed.selected, custom: parsed.custom });
+    entry.finish({ answered: true, selected: parsed.selected, custom: parsed.custom, source: 'whatsapp' });
     return true;
   }
 
@@ -257,9 +283,24 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const wanted = Number(timeoutMinutes);
     const minutes = Number.isFinite(wanted) && wanted > 0 ? Math.min(wanted, configured) : configured;
 
-    // The asking session reports to this chat until its turn ends, so the answer
-    // is followed by whatever the session writes next.
-    bridged.set(sessionId, { jid: target, until: Date.now() + BRIDGE_TTL_MS });
+    // The asking session reports to this chat until its turn ends. What reaches
+    // the phone is the summary composed at the end, never the reply itself: the
+    // long answer belongs to the interface the session lives in. Texts already
+    // kept by an earlier question of the same turn are preserved, so two
+    // questions do not cost the first half of the summary.
+    const prior = bridged.get(sessionId);
+    bridged.set(sessionId, {
+      jid: target,
+      until: Date.now() + BRIDGE_TTL_MS,
+      label: String(session || prior?.label || '').trim(),
+      texts: prior && prior.until > Date.now() ? [...(prior.texts ?? [])] : [],
+    });
+    try {
+      // What `/set-session last` binds: the session that just asked here.
+      setLastAsker(stateFile(), snapshot.notifyRoute, sessionId);
+    } catch (error) {
+      log(`the session that asked could not be stored: ${error instanceof Error ? error.message : String(error)}`);
+    }
 
     return await new Promise((resolve) => {
       let settled = false;
@@ -311,6 +352,68 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       list.push(entry);
       pendingQuestions.set(target, list);
     });
+  }
+
+  /** Short stamp for the session menu: `dd/MM HH:mm` in the configured zone. */
+  function shortStamp(ms, timeZone) {
+    if (!Number.isFinite(ms) || ms <= 0) return '';
+    const zone = String(timeZone ?? '').trim() || defaultZone();
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: zone,
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(ms));
+    } catch {
+      return new Date(ms).toISOString().slice(5, 16).replace('T', ' ');
+    }
+  }
+
+  /** One line of the session menu: when it was created and how to recognise it. */
+  function sessionLabel(row, timeZone) {
+    const id = String(row?.id ?? '');
+    const parsed = parseGatewaySessionId(id);
+    const name = parsed ? `chat ${parsed.user}` : id.replace(/^session-/, '').slice(0, 8);
+    const stamp = shortStamp(Number(row?.createdAt) || 0, timeZone);
+    return [stamp, name].filter(Boolean).join(' · ');
+  }
+
+  /**
+   * Print the sessions a chat may be bound to, and remember the numbering.
+   *
+   * Ids are long, so the menu numbers them; `/set-session <n>` reads that
+   * numbering from the state file instead of listing again. Only this chat's own
+   * sessions and the ones the gateway did not name are listed: another number's
+   * conversation is not this operator's to open.
+   */
+  async function showSessions(record, currentId, snapshot, canonicalUser) {
+    const listed = (await runtime.listSessions?.({ limit: SESSION_MENU_SIZE * 2 })) ?? [];
+    const rows = listed
+      .filter((row) => {
+        const parsed = parseGatewaySessionId(row.id);
+        // The chat identity lives in the channel segment: a rotated DM session is
+        // `chat:whatsapp:<user>:<user>-<stamp>`, so the last segment is not the
+        // owner once `/new` has touched it.
+        return !parsed || parsed.channel === canonicalUser;
+      })
+      .slice(0, SESSION_MENU_SIZE);
+    const menu = rows.map((row, index) => `${index + 1}. ${sessionLabel(row, snapshot.sessionTitleZone)}`);
+    try {
+      setSessionMenu(stateFile(), canonicalUser, rows.map((row) => row.id));
+    } catch (error) {
+      log(`session menu could not be stored: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    await send(
+      record.chatJid,
+      renderTemplate(snapshot.messages.sessionList, {
+        session: currentId,
+        chat: record.chatUser ?? record.chatJid,
+        current: currentId || '(chat)',
+        sessions: menu.length > 0 ? menu.join('\n') : '-',
+      }),
+    );
   }
 
   async function handleCommand(record, sessionId, command, snapshot, canonicalUser) {
@@ -375,6 +478,66 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         // the id is what makes DSH show a new session in the list.
         const next = rotateSession(canonicalUser, sessionId);
         await send(chatJid, renderTemplate(destroyed ? messages.sessionReset : messages.sessionNone, { ...base, session: next }));
+        return true;
+      }
+      case '/sessions':
+        await showSessions(record, sessionId, snapshot, canonicalUser);
+        return true;
+      case '/set-session': {
+        const argument = command.argument.trim();
+        if (!argument) {
+          // With no argument this is the same question as `/sessions`: which one am
+          // I in, and which ones may I pick.
+          await showSessions(record, sessionId, snapshot, canonicalUser);
+          return true;
+        }
+        const lowered = argument.toLowerCase();
+        if (lowered === 'off') {
+          sessionVariants.delete(canonicalUser);
+          try {
+            setSessionForChat(stateFile(), canonicalUser, '');
+          } catch (error) {
+            log(`binding for ${canonicalUser} could not be cleared: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          const back = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
+          log(`session for ${canonicalUser} bound back to its chat id`);
+          await send(chatJid, renderTemplate(messages.sessionChanged, { ...base, session: back }));
+          return true;
+        }
+        let wantedId = null;
+        if (lowered === 'last') {
+          wantedId = lastAskerFor(stateFile(), canonicalUser);
+        } else if (/^\d+$/.test(argument)) {
+          const menu = sessionMenuFor(stateFile(), canonicalUser);
+          if (!menu || Date.now() - menu.at > SESSION_MENU_TTL_MS) {
+            await send(chatJid, renderTemplate(messages.sessionUnknown, { ...base, session: `#${argument}` }));
+            return true;
+          }
+          wantedId = menu.ids[Number(argument) - 1] ?? null;
+        } else {
+          wantedId = argument;
+        }
+        const target = wantedId ? await runtime.statSession?.(wantedId) : null;
+        const configured = String(snapshot.workspace ?? '').trim();
+        const rightWorkspace = !configured || !target?.cwd || resolve(String(target.cwd)) === resolve(configured);
+        // A session of another chat is not this operator's to open: binding it
+        // would hand one conversation's context to another number. The chat
+        // identity is the channel segment, which `/new` never rewrites.
+        const owner = target ? parseGatewaySessionId(target.id) : null;
+        const ownChat = !owner || owner.channel === canonicalUser;
+        if (!target || !rightWorkspace || !ownChat) {
+          log(`session binding for ${canonicalUser} refused: ${wantedId ?? '(none)'}`);
+          await send(chatJid, renderTemplate(messages.sessionUnknown, { ...base, session: wantedId ?? argument }));
+          return true;
+        }
+        sessionVariants.set(canonicalUser, target.id);
+        try {
+          setSessionForChat(stateFile(), canonicalUser, target.id);
+        } catch (error) {
+          log(`binding for ${canonicalUser} could not be stored: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        log(`session for ${canonicalUser} bound to ${target.id}`);
+        await send(chatJid, renderTemplate(messages.sessionChanged, { ...base, session: target.id }));
         return true;
       }
       case '/pause':
@@ -598,6 +761,11 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     try {
       const message = await runtime.buildUserMessage(body, record.media);
       agent.followup(message);
+      // From here until `turn/end`, this turn answers in the chat that started it,
+      // with the whole reply, even when the session is one the gateway did not
+      // name (`/set-session`).
+      chatTurns.add(sessionId);
+      if (agent.sessionId && agent.sessionId !== sessionId) chatTurns.add(agent.sessionId);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log(`turn for ${sessionId} failed to queue: ${reason}`);
@@ -608,18 +776,43 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     log(`${kind} turn started: session=${sessionId} preset=${decision.preset} model=${formatModel(selection) || 'host default'}`);
   }
 
+  /**
+   * Send the one message a finished bridged turn leaves in the chat.
+   *
+   * The texts were kept here instead of being forwarded as they arrived. The
+   * whole reply is written for the interface the session belongs to; the phone
+   * gets the block the model marked as its summary, or a short cut of the reply.
+   */
+  async function flushSummary(sessionId, jid) {
+    const entry = bridged.get(sessionId);
+    bridged.delete(sessionId);
+    if (!entry) return;
+    const snapshot = getSnapshot();
+    const summary = composeTurnSummary({
+      texts: entry.texts ?? [],
+      label: entry.label,
+      locale: snapshot.locale,
+      maxChars: snapshot.summaryMaxChars,
+    });
+    if (!summary.text) {
+      log(`summary for ${sessionId} has nothing to send`);
+      return;
+    }
+    log(`summary from ${sessionId} to ${jid}: ${summary.text.length} chars (${summary.mode})`);
+    await send(jid, summary.text);
+  }
+
   function wire() {
     runtime.onSessionEvent((sessionId, event) => {
       const parsed = parseGatewaySessionId(sessionId);
-      // A session that asked in the chat reports there until its turn ends, even
-      // though its id belongs to no chat: that is what carries the follow-up of
-      // an answer back to the phone that gave it.
-      const bridge = parsed ? null : bridged.get(sessionId);
-      if (!parsed && !bridge) return;
-      if (bridge && bridge.until < Date.now()) {
-        bridged.delete(sessionId);
-        return;
-      }
+      const bridge = parsed ? null : bridged.get(sessionId) ?? null;
+      if (bridge && bridge.until < Date.now()) bridged.delete(sessionId);
+      const live = bridge && bridge.until >= Date.now() ? bridge : null;
+      // A turn an inbound chat message started answers in that chat with the
+      // whole reply, whatever the session id looks like: `/set-session` can bind
+      // a chat to a session the gateway did not name. A session that only asked a
+      // question reports the summary of its turn instead.
+      const fromChat = chatTurns.has(sessionId) ? lastInbound.get(sessionId)?.jid ?? null : null;
       // The reply goes to the JID the inbound message actually arrived on.
       // A chat addressed by a WhatsApp linked identity (LID) is `<lid>@lid`, and
       // a JID rebuilt as `<lid>@s.whatsapp.net` is accepted by the send call but
@@ -627,9 +820,10 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       // No inbound JID means this session was not the one the message arrived on:
       // sending anyway produced a bubble nobody received, so skip it. One line per
       // session is enough; every event type repeated the same warning.
-      const jid = parsed ? lastInbound.get(sessionId)?.jid : bridge.jid;
-      if (!jid) {
-        if (parsed && !unroutable.has(sessionId)) {
+      const summaryTurn = !fromChat && live && getSnapshot().bridgeReply !== 'full';
+      const target = fromChat ? { jid: fromChat, summary: false } : live ? { jid: live.jid, summary: summaryTurn } : parsed ? { jid: lastInbound.get(sessionId)?.jid ?? null, summary: false } : null;
+      if (!target?.jid) {
+        if (!unroutable.has(sessionId)) {
           unroutable.add(sessionId);
           log(`${sessionId} has no inbound JID; its events are not sent to WhatsApp`);
         }
@@ -638,14 +832,24 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       for (const action of deriveOutbound(event)) {
         if (action.kind === 'busy') {
           log(`${sessionId} turn start`);
-          void driver.sendTyping(jid, 'composing');
+          void driver.sendTyping(target.jid, 'composing');
         } else if (action.kind === 'idle') {
           log(`${sessionId} turn end`);
-          void driver.sendTyping(jid, 'paused');
-          if (bridge) bridged.delete(sessionId);
+          void driver.sendTyping(target.jid, 'paused');
+          chatTurns.delete(sessionId);
+          if (target.summary) void flushSummary(sessionId, target.jid);
+          else if (live) bridged.delete(sessionId);
         } else if (action.kind === 'text') {
-          log(`${sessionId} reply ${action.text.length} chars to ${jid}: ${action.text.slice(0, 80)}`);
-          void send(jid, action.text);
+          if (target.summary) {
+            // Kept for the summary; nothing leaves the interface now.
+            if (live) {
+              live.texts.push(action.text);
+              log(`${sessionId} reply kept in the interface: ${action.text.length} chars`);
+            }
+          } else {
+            log(`${sessionId} reply ${action.text.length} chars to ${target.jid}: ${action.text.slice(0, 80)}`);
+            void send(target.jid, action.text);
+          }
         } else if (action.kind === 'tool') {
           log(`${sessionId} tool ${action.label}`);
         }

@@ -37,6 +37,7 @@ t('the description names the channel first and separates it from the interface c
   assert.match(description, /card here/);
   assert.match(description, /reaches the phone/);
   assert.match(description, /Not available in group chats/);
+  assert.match(description, /Resumo:/, 'the summary convention is stated in the description');
   assert.equal(tool.name, 'whatsapp_ask');
 });
 
@@ -153,4 +154,37 @@ t('a timeout with no interface answerer is reported as a timeout', async () => {
   assert.equal(value.answered, false);
   assert.equal(value.timedOut, true);
   assert.match(value.error, /interface could not take the question/);
+});
+
+t('an answer from the phone carries its source and asks for the summary block', async () => {
+  const tool = buildAskTool({
+    ask: async () => ({ answered: true, selected: ['Sim'], custom: '', source: 'whatsapp' }),
+  });
+  const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
+  assert.equal(value.source, 'whatsapp');
+  assert.equal(value.answered, true);
+  assert.match(value.forward, /Resumo:/);
+  assert.match(value.forward, /interface/);
+});
+
+t('an answer from the interface card carries source web and no forwarding', async () => {
+  const tool = buildAskTool({
+    ask: async () => ({ answered: false, timedOut: true }),
+    escalate: async () => ({ answered: true, selected: ['Esperar'], custom: '', source: 'web' }),
+  });
+  const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
+  assert.equal(value.source, 'web');
+  assert.equal(value.answered, true);
+  assert.equal(value.forward, undefined, 'nothing is forwarded to a phone that did not answer');
+});
+
+t('a failure carries no source and no forwarding', async () => {
+  const tool = buildAskTool({
+    ask: async () => {
+      throw new Error('socket down');
+    },
+  });
+  const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
+  assert.equal(value.source, undefined);
+  assert.equal(value.forward, undefined);
 });

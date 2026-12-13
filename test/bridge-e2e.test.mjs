@@ -48,10 +48,19 @@ function harness(overrides = {}, options = {}) {
   const listeners = [];
   /** Sessions the fake host holds, keyed by session id. */
   const liveAgents = new Map();
+  /** Sessions the fake store knows about, as the durable backend would report them. */
+  const storedSessions = [];
 
   const pluginServices = {
     agentDefaultModel: { currentSelection: () => ({ provider: 'test-provider', model: 'test-model' }) },
     attachments: { saveImage: async () => ({ id: 'attachment-1' }) },
+    sessionPersistence: {
+      list: async () => storedSessions.map((header) => ({ header })),
+      stat: async (id) => {
+        const header = storedSessions.find((entry) => String(entry.id) === String(id));
+        return header ? { header } : undefined;
+      },
+    },
   };
   const agentServices = {
     agentPresets: {
@@ -170,6 +179,7 @@ function harness(overrides = {}, options = {}) {
     logs,
     listeners,
     liveAgents,
+    storedSessions,
     deleted,
     authDir,
     cleanup,
@@ -642,7 +652,7 @@ t('a question from another session is answered in the chat without opening a tur
     await h.bridge.handleInbound({ ...dm(AUTH, '1'), quotedId: question.id });
     const answer = await pending;
 
-    assert.deepEqual(answer, { answered: true, selected: ['Sim'], custom: '' });
+    assert.deepEqual(answer, { answered: true, selected: ['Sim'], custom: '', source: 'whatsapp' });
     assert.equal(h.followups.length, 1, 'the answer never becomes a chat turn');
     assert.match(h.sent.at(-1).text, /Anotado: Sim/);
   } finally {
@@ -657,7 +667,7 @@ t('an answer with free text becomes the custom answer', async () => {
     const pending = h.bridge.ask({ sessionId: 'web-session-2', question: 'Qual o nome?' });
     await tick();
     await h.bridge.handleInbound({ ...dm(AUTH, 'pode ser amanhã'), quotedId: h.sent.at(-1).id });
-    assert.deepEqual(await pending, { answered: true, selected: [], custom: 'pode ser amanhã' });
+    assert.deepEqual(await pending, { answered: true, selected: [], custom: 'pode ser amanhã', source: 'whatsapp' });
   } finally {
     h.cleanup();
   }
@@ -698,26 +708,185 @@ t('cancelling the turn drops the question and revokes the message', async () => 
   }
 });
 
-t('the turn that asked reports to the chat until it ends', async () => {
+t('the turn that asked sends one summary and keeps the reply in the interface', async () => {
   const h = harness({ notifyRoute: AUTH });
   try {
     await h.bridge.handleInbound(dm(AUTH, 'oi'));
     const controller = new AbortController();
-    const pending = h.bridge.ask({ sessionId: 'web-session-5', question: 'q', signal: controller.signal });
+    const pending = h.bridge.ask({ sessionId: 'web-session-5', question: 'q', session: 'release 0.4.0', signal: controller.signal });
     await tick();
 
     const emit = (event) => h.listeners[0]({ header: { id: 'web-session-5' } }, event);
-    emit({ type: 'assistant/message', seq: 1, data: { message: { content: [{ type: 'text', text: 'feito' }] } } });
+    const before = h.sent.length;
+    emit({
+      type: 'assistant/message',
+      seq: 1,
+      data: { message: { content: [{ type: 'text', text: 'Vou rodar a suíte antes de publicar.' }] } },
+    });
     await tick();
-    assert.match(h.sent.at(-1).text, /feito/);
+    assert.equal(h.sent.length, before, 'nothing leaves the interface while the turn runs');
 
-    emit({ type: 'turn/end', seq: 2 });
-    emit({ type: 'assistant/message', seq: 3, data: { message: { content: [{ type: 'text', text: 'depois' }] } } });
+    emit({
+      type: 'assistant/message',
+      seq: 2,
+      data: {
+        message: {
+          content: [{ type: 'text', text: 'Explicação longa que fica no DSH web.\n\nResumo: pin atualizado e release publicado.' }],
+        },
+      },
+    });
+    emit({ type: 'turn/end', seq: 3 });
     await tick();
-    assert.doesNotMatch(h.sent.at(-1).text, /depois/);
+
+    const summary = h.sent.at(-1);
+    assert.equal(summary.text, '*release 0.4.0*\npin atualizado e release publicado.');
+    assert.equal(h.sent.filter((entry) => /Explicação longa/.test(entry.text)).length, 0, 'the long reply never reaches the chat');
+    assert.match(h.logs.join('\n'), /summary from web-session-5 .*\(block\)/);
+
+    // After the turn ends the session stops reporting: a new text goes nowhere.
+    emit({ type: 'assistant/message', seq: 4, data: { message: { content: [{ type: 'text', text: 'depois' }] } } });
+    await tick();
+    assert.equal(h.sent.at(-1).text, summary.text);
 
     controller.abort();
     await pending;
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('without a summary block the chat gets a cut reply with a pointer', async () => {
+  const h = harness({ notifyRoute: AUTH, summaryMaxChars: 120 });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const controller = new AbortController();
+    const pending = h.bridge.ask({ sessionId: 'web-session-7', question: 'q', signal: controller.signal });
+    await tick();
+
+    const emit = (event) => h.listeners[0]({ header: { id: 'web-session-7' } }, event);
+    const long = `${'detalhe '.repeat(80)}fim.`;
+    emit({ type: 'assistant/message', seq: 1, data: { message: { content: [{ type: 'text', text: long }] } } });
+    emit({ type: 'turn/end', seq: 2 });
+    await tick();
+
+    const text = h.sent.at(-1).text;
+    assert.match(text, /resposta completa no DSH web/);
+    assert.ok(text.length < 220, `expected a cut summary, got ${text.length} chars`);
+    assert.match(h.logs.join('\n'), /\(digest\)/);
+
+    controller.abort();
+    await pending;
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('bridgeReply full keeps the whole reply going to the chat', async () => {
+  const h = harness({ notifyRoute: AUTH, bridgeReply: 'full' });
+  try {
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const controller = new AbortController();
+    const pending = h.bridge.ask({ sessionId: 'web-session-8', question: 'q', signal: controller.signal });
+    await tick();
+
+    h.listeners[0]({ header: { id: 'web-session-8' } }, {
+      type: 'assistant/message',
+      seq: 1,
+      data: { message: { content: [{ type: 'text', text: 'resposta inteira' }] } },
+    });
+    await tick();
+    assert.match(h.sent.at(-1).text, /resposta inteira/);
+
+    controller.abort();
+    await pending;
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/sessions lists this chat own sessions and the ones the gateway did not name', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    h.storedSessions.push({ id: 'session-aaaa1111-bbbb', createdAt: Date.now() - 60000, cwd: '/app/data' });
+    h.storedSessions.push({ id: 'session-cccc2222-dddd', createdAt: Date.now(), cwd: '/app/data' });
+    // Another number's conversation must never appear in this list.
+    h.storedSessions.push({ id: `chat:whatsapp:${PARTNER}:${PARTNER}`, createdAt: Date.now(), cwd: '/app/data' });
+    // A session from another workspace is not openable here.
+    h.storedSessions.push({ id: 'session-eeee3333-ffff', createdAt: Date.now(), cwd: '/tmp/elsewhere' });
+
+    await h.bridge.handleInbound(dm(AUTH, '/sessions'));
+    const text = h.sent.at(-1).text;
+
+    assert.match(text, /Sessões disponíveis/);
+    assert.match(text, new RegExp(`atual: chat:whatsapp:${AUTH}:${AUTH}`));
+    assert.match(text, /1\. .*cccc2222/, 'the newest session is first');
+    assert.match(text, /2\. .*aaaa1111/);
+    assert.doesNotMatch(text, new RegExp(PARTNER), 'another chat session is not listed');
+    assert.doesNotMatch(text, /eeee3333/, 'a session from another workspace is not listed');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/set-session by number binds the chat and off returns it to the chat id', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    const target = `session-1234abcd-9999`;
+    h.storedSessions.push({ id: target, createdAt: Date.now(), cwd: '/app/data' });
+    // The host holds it, the way the Web interface does while a session is open.
+    const host = hostAgent(target);
+    h.liveAgents.set(target, host.agent);
+
+    await h.bridge.handleInbound(dm(AUTH, '/sessions'));
+    await h.bridge.handleInbound(dm(AUTH, '/set-session 1'));
+    assert.match(h.sent.at(-1).text, new RegExp(`Sessão alterada para ${target}`));
+
+    // The next message runs in that session instead of the chat one.
+    await h.bridge.handleInbound(dm(AUTH, 'continuando o trabalho'));
+    assert.equal(host.followups.length, 1, 'the bound session receives the message');
+
+    await h.bridge.handleInbound(dm(AUTH, '/set-session off'));
+    assert.match(h.sent.at(-1).text, new RegExp(`chat:whatsapp:${AUTH}:${AUTH}`));
+    await h.bridge.handleInbound(dm(AUTH, 'volta ao chat'));
+    assert.equal(h.followups.at(-1).sessionId, `chat:whatsapp:${AUTH}:${AUTH}`, 'the chat session takes it back');
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/set-session last binds the session that asked here', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    const target = 'session-5555aaaa-last';
+    h.storedSessions.push({ id: target, createdAt: Date.now(), cwd: '/app/data' });
+    h.liveAgents.set(target, hostAgent(target).agent);
+
+    await h.bridge.handleInbound(dm(AUTH, 'oi'));
+    const controller = new AbortController();
+    const pending = h.bridge.ask({ sessionId: target, question: 'q', signal: controller.signal });
+    await tick();
+    await h.bridge.handleInbound({ ...dm(AUTH, '1'), quotedId: h.sent.at(-1).id });
+    await pending;
+    controller.abort();
+
+    await h.bridge.handleInbound(dm(AUTH, '/set-session last'));
+    assert.match(h.sent.at(-1).text, new RegExp(`Sessão alterada para ${target}`));
+  } finally {
+    h.cleanup();
+  }
+});
+
+t('/set-session refuses an id it cannot open', async () => {
+  const h = harness({ notifyRoute: AUTH });
+  try {
+    // Known to the store, but from another workspace.
+    h.storedSessions.push({ id: 'session-9999zzzz-0000', createdAt: Date.now(), cwd: '/tmp/elsewhere' });
+    await h.bridge.handleInbound(dm(AUTH, '/set-session session-9999zzzz-0000'));
+    assert.match(h.sent.at(-1).text, /Não encontrei a sessão session-9999zzzz-0000/);
+
+    // A number without a fresh /sessions menu is refused as stale.
+    await h.bridge.handleInbound(dm(AUTH, '/set-session 3'));
+    assert.match(h.sent.at(-1).text, /Não encontrei a sessão #3/);
   } finally {
     h.cleanup();
   }

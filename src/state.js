@@ -7,7 +7,16 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const EMPTY = { paused: false, turns: {}, sessions: {}, lastDm: {}, authInvalid: null, pairingStartedAt: null };
+const EMPTY = {
+  paused: false,
+  turns: {},
+  sessions: {},
+  lastDm: {},
+  lastAsker: {},
+  sessionMenu: {},
+  authInvalid: null,
+  pairingStartedAt: null,
+};
 
 /** Read the state file, falling back to an empty state. */
 export function readState(file) {
@@ -131,4 +140,49 @@ export function setLastDm(file, user, jid) {
 export function lastDmFor(file, user) {
   const value = readState(file).lastDm?.[String(user ?? '').trim()];
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/**
+ * Remember the session that last asked a question in a chat.
+ *
+ * `/set-session last` is the shortcut for the case the channel creates on its
+ * own: a background session asks the operator, and the operator wants to keep
+ * talking to that same session from the phone.
+ */
+export function setLastAsker(file, user, sessionId) {
+  const key = String(user ?? '').trim();
+  const target = String(sessionId ?? '').trim();
+  if (!key || !target) return null;
+  const state = readState(file);
+  const lastAsker = { ...(state.lastAsker ?? {}) };
+  if (lastAsker[key] === target) return state;
+  lastAsker[key] = target;
+  return updateState(file, { lastAsker });
+}
+
+/** Session that last asked in this chat, or null. */
+export function lastAskerFor(file, user) {
+  const value = readState(file).lastAsker?.[String(user ?? '').trim()];
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/**
+ * Store the numbering `/sessions` printed, so `/set-session 3` resolves the same
+ * entry even when the store changes between the two commands.
+ */
+export function setSessionMenu(file, user, ids, now = new Date()) {
+  const key = String(user ?? '').trim();
+  if (!key) return null;
+  const state = readState(file);
+  const menus = { ...(state.sessionMenu ?? {}) };
+  const list = (Array.isArray(ids) ? ids : []).map(String).filter((id) => id.length > 0);
+  menus[key] = { at: now.getTime(), ids: list };
+  return updateState(file, { sessionMenu: menus });
+}
+
+/** Last menu printed in this chat, or null when there is none. */
+export function sessionMenuFor(file, user) {
+  const value = readState(file).sessionMenu?.[String(user ?? '').trim()];
+  if (!value || !Array.isArray(value.ids) || value.ids.length === 0) return null;
+  return { at: Number(value.at) || 0, ids: value.ids.map(String) };
 }

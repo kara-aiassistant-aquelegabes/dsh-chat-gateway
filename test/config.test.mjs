@@ -260,3 +260,22 @@ test('a nonsense question timeout falls back to the default', () => {
   assert.equal(resolveConfig({ routes: [], askTimeoutMinutes: 0 }).askTimeoutMinutes, 30);
   assert.equal(resolveConfig({ routes: [], askTimeoutMinutes: 99999 }).askTimeoutMinutes, 1440);
 });
+
+test('the summary settings default to a summary and a sane ceiling', () => {
+  const empty = resolveConfig({ routes: [] });
+  assert.equal(empty.bridgeReply, 'summary');
+  assert.equal(empty.summaryMaxChars, 600);
+
+  const chosen = resolveConfig({ routes: [], bridgeReply: 'full', summaryMaxChars: 240 });
+  assert.equal(chosen.bridgeReply, 'full');
+  assert.equal(chosen.summaryMaxChars, 240);
+
+  // Anything else is the summary, because the whole reply belongs to the interface.
+  assert.equal(resolveConfig({ routes: [], bridgeReply: 'xpto' }).bridgeReply, 'summary');
+});
+
+test('a nonsense summary ceiling falls back to the default', () => {
+  assert.equal(resolveConfig({ routes: [], summaryMaxChars: 10 }).summaryMaxChars, 600);
+  assert.equal(resolveConfig({ routes: [], summaryMaxChars: 99999 }).summaryMaxChars, 3500);
+  assert.equal(resolveConfig({ routes: [], summaryMaxChars: 120.9 }).summaryMaxChars, 120);
+});

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0 — 2026-12-13
+
+- A session the gateway did not start no longer floods the chat with its reply. While
+  the turn that asked a question runs, the chat sees only the typing indicator; when the
+  turn ends, one message arrives with the block the model wrote under `Resumo:`
+  (`Resumen:` and `Summary:` accepted), capped by `summaryMaxChars`. With no block, the
+  reply goes whole when it fits and is cut at a word boundary with a pointer to the
+  interface otherwise. `bridgeReply: full` restores the old forwarding.
+- `whatsapp_ask` says which channel answered: `source: whatsapp` when the phone replied,
+  `source: web` when the message expired and the interface card took the question. The
+  result also carries `forward` when the phone is the one waiting, which is where the
+  model reads the summary convention.
+- `/sessions` lists the sessions a chat may open, numbered and newest first, and
+  `/set-session [n|id|last|off]` binds the chat to one of them. `last` picks the session
+  that most recently asked a question in that chat. Other people's direct sessions,
+  subagent children and sessions from another workspace are never listed or bound.
+- Outbound routing follows the turn instead of the session id format, so a chat bound to
+  a session the gateway did not name still receives its answers.
+- The README corrects the claim about tool catalogs: the `request/header` carried
+  `whatsapp_ask` from the moment it was registered, and what changed the model's choice
+  after four misses was a compaction, not the description.
+- 183 tests, including the three summary modes, the `source` and `forward` fields, and
+  `/sessions` and `/set-session`.
+
 ## 0.3.2 — 2026-12-13
 
 - The tool description now starts with the channel ("Send a message to the operator's

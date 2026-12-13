@@ -47,9 +47,9 @@ restart is needed.
 | Tab | What it holds |
 |---|---|
 | Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
-| Direct chats | `routesText`, `defaultDmPreset`, `notifyRoute`, `askTimeoutMinutes`, `strangers` |
+| Direct chats | `routesText`, `defaultDmPreset`, `notifyRoute`, `askTimeoutMinutes`, `bridgeReply`, `summaryMaxChars`, `strangers` |
 | Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context and images |
-| Messages | the fourteen canned replies, and the list of variables they accept |
+| Messages | the seventeen canned replies, and the list of variables they accept |
 | Group limits | hourly cap, silence window, react filter |
 
 | Field | Meaning |
@@ -78,7 +78,9 @@ restart is needed.
 | `adoptGroupsText` | Groups allowed to take back a session the Web interface already holds, one group JID per line. Empty adopts no group. |
 | `notifyRoute` | Route (number or LID) that receives the questions a session sends with `whatsapp_ask`. Empty turns the tool off. |
 | `askTimeoutMinutes` | How long the chat waits before the question moves to the Web interface. Default 30, capped at 1440. |
-| `message*` | The fourteen canned replies, each a template. See below. |
+| `bridgeReply` | What a chat receives from a session the gateway did not name, when that session asked a question there: `summary` (default) or `full`. |
+| `summaryMaxChars` | Longest summary sent to a chat, in characters. Default 600, range 80 to 3500. |
+| `message*` | The seventeen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
 punctuation, a full JID (`5511999999999@s.whatsapp.net`) or the 15-digit linked
@@ -101,7 +103,7 @@ do. A reply you edited keeps your text in every language, and an empty field
 always resolves to the default. The page shows the text that will actually be
 sent, so the switch is visible before saving.
 
-### The fourteen replies
+### The seventeen replies
 
 | Field | Sent when | Variables |
 |---|---|---|
@@ -119,6 +121,9 @@ sent, so the switch is visible before saving.
 | `messageModelChanged` | `/model` switched the chat | `%model%` |
 | `messageModelError` | `/model` refused the request | `%reason%` |
 | `messageTurnFailed` | a turn could not start | `%reason%` |
+| `messageSessionList` | `/sessions`, and `/set-session` with no argument | `%current%`, `%sessions%` |
+| `messageSessionChanged` | `/set-session` moved the chat to another session | `%session%` |
+| `messageSessionUnknown` | `/set-session` could not open the session it was given | `%session%` |
 
 `%owned_number%` is always masked to the last four digits, whatever the template
 says, so a reply cannot leak the channel's own number.
@@ -250,6 +255,36 @@ cannot be reopened, so the chat continues on `...#2`, `...#3` after the error is
 logged, instead of refusing every message. A session the Web interface is simply
 holding open is not stuck, and is handled by the next section.
 
+### Choosing the session from the chat
+
+`/sessions` prints the sessions this chat may open, newest first, numbered, with the
+one the chat is in:
+
+```
+*Sessões disponíveis*
+atual: chat:whatsapp:5511999999999:5511999999999
+1. 13/12 15:22 · 5102166e
+2. 13/12 13:10 · chat 5511999999999
+Use /set-session <número|id|last> ou /set-session off
+```
+
+`/set-session 1` binds the chat to that session; `/set-session <full id>` does the same
+by id, `/set-session last` binds the session that most recently asked a question in
+this chat, and `/set-session off` puts the chat back on its own id. With no argument,
+`/set-session` prints the same list. The numbering is stored with the moment it was
+printed, so a number from a list older than ten minutes is refused instead of opening
+some other session.
+
+The list only carries what this operator may open: sessions of the configured
+workspace, without subagent children or fork seeds, and without the direct sessions of
+another authorized person. The binding is stored in `state.json`, so it survives a
+restart.
+
+A session bound this way keeps its own prompt. It answers with the whole reply, in the
+style of the interface it was created for, because the channel note is a section of the
+sessions the gateway composes. Bind it to keep a working context alive, not to get the
+short chat style.
+
 ## Reusing a session the interface holds
 
 The Web interface keeps the write handle of the session it restored, and a second
@@ -291,12 +326,16 @@ A tool registered while a session is already open still reaches that session. Th
 loop assembles the tool list per request: `dsh-agent-loop` passes `assembly.tools` to
 `buildRequest`, which puts that same array on the request and records it in the
 session's `request/header`, and a session that gained a tool also logs a
-`developer/message` with `tool-addition`. Measured on 2026-12-13: one session created
-on 11/12 and one created on 13/12 carried byte-identical lists, 142 tools with the
-same hash and the same `whatsapp_ask` schema. The description states the channel
-first and names `ask_user_question` as the interface alternative because choosing
-between two near-identical ask tools is where a model slips, not because an old
-session lacks the tool.
+`developer/message` with `tool-addition`. Measured on 2026-12-13 in one long session:
+the `request/header` went from 141 to 142 tools at 04:19:11 and carried the same
+142-tool list, same signature, in every later request. Four calls after that still
+chose `ask_user_question`; the first `whatsapp_ask` call only happened after the
+session was compacted at 14:35. So registration is not the obstacle: the tool is in
+every request from the moment it is registered. What a long conversation does is keep
+picking the tool it already knows, and dropping sixteen thousand transcript entries is
+what changed the choice. The description still states the channel first and names
+`ask_user_question` as the interface alternative, because that helps a model pick, but
+do not expect it to reopen a decision the conversation has already settled.
 
 ```json
 {
@@ -328,17 +367,41 @@ the tool description asks for, moved after the description and localized.
 The operator answers with the option number, with the label, with the whole line
 copied from the message, or with free text; a number outside the list is read as
 free text. A reply quoting the question is matched to it, and when only one
-question is open in that chat any message answers it. While the question is open,
-the asking session reports its turn to that chat, so the follow-up of the answer
-arrives on the phone too. The report stops when the turn ends.
+question is open in that chat any message answers it.
+
+**The result says where the answer came from.** `source` is `whatsapp` when the phone
+answered and `web` when the chat message expired and the card took over, so a caller
+can tell the two apart without guessing.
+
+**The phone receives the summary of the turn, never the reply.** A session the gateway
+did not start writes for the interface it lives in, and that text used to be forwarded
+to the chat message by message. It is not any more: while the turn runs, the chat keeps
+only the typing indicator, and when the turn ends one message arrives with the block
+the model wrote under a line starting with `Resumo:` (`Resumen:` and `Summary:` are
+accepted too), capped at `summaryMaxChars`. The tool result carries `forward` when the
+phone is the one waiting, which is how the model learns the convention at the moment
+it matters. With no such block, the last reply is sent whole when it already fits the
+cap, and otherwise cut at a word boundary with a pointer to the interface. `bridgeReply:
+full` restores the old forwarding for an install that prefers it.
+
+```
+*DSH Chat Gateway*
+
+Resumo: pin atualizado, suíte verde, release publicado.
+```
+
+The report stops when the turn ends: a later turn of the same session is not mirrored,
+even if it writes something. A chat that wants to keep talking to that session says so
+with `/set-session`.
 
 **The deadline hands the question back to the interface.** After
 `askTimeoutMinutes` without an answer, the plugin revokes the chat message (a
 Baileys revoke, so it disappears on both sides) and asks the same question through
 the Web card, which is the `ctx.userQuestions` seam `ask_user_question` already
 uses. The session keeps waiting there instead of going on without a decision, and
-the answer typed in the browser becomes the tool result. If no answer UI is
-available, the tool returns `timedOut` and the turn continues.
+the answer typed in the browser becomes the tool result, with `source: web`. Because
+the chat stopped being the one waiting, nothing else is sent there when the turn ends.
+If no answer UI is available, the tool returns `timedOut` and the turn continues.
 
 The tool refuses four other situations instead of hanging:
 
@@ -374,6 +437,8 @@ again, and remove the old device in the phone's linked-devices screen.
 | `/resume` | reopen the channel |
 | `/send <path>` | send a local file to this chat |
 | `/model [n\|id\|default]` | list or switch the model of this chat |
+| `/sessions` | list the sessions this chat may open, and the one it is in |
+| `/set-session [n\|id\|last\|off]` | bind the chat to another session, or put it back |
 
 Only authorized senders can run commands. `/pause` survives a restart.
 

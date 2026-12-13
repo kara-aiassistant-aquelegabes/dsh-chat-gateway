@@ -33,6 +33,9 @@ export const DEFAULT_MODEL_LIST = PT_BR_DEFAULTS.modelList;
 export const DEFAULT_MODEL_CHANGED = PT_BR_DEFAULTS.modelChanged;
 export const DEFAULT_MODEL_ERROR = PT_BR_DEFAULTS.modelError;
 export const DEFAULT_TURN_FAILED = PT_BR_DEFAULTS.turnFailed;
+export const DEFAULT_SESSION_LIST = PT_BR_DEFAULTS.sessionList;
+export const DEFAULT_SESSION_CHANGED = PT_BR_DEFAULTS.sessionChanged;
+export const DEFAULT_SESSION_UNKNOWN = PT_BR_DEFAULTS.sessionUnknown;
 
 /** Config schema for the Settings > Plugins form. */
 export const Config = z.object({
@@ -224,6 +227,21 @@ export const Config = z.object({
     .default(DEFAULT_TURN_FAILED)
     .description('Text sent when a turn could not start. Variable: %reason%.')
     .volatile(),
+  messageSessionList: z
+    .string()
+    .default(DEFAULT_SESSION_LIST)
+    .description('Text returned by /sessions and by /set-session without an argument. Variables: %current%, %sessions%.')
+    .volatile(),
+  messageSessionChanged: z
+    .string()
+    .default(DEFAULT_SESSION_CHANGED)
+    .description('Text returned when /set-session changes the session this chat uses. Variable: %session%.')
+    .volatile(),
+  messageSessionUnknown: z
+    .string()
+    .default(DEFAULT_SESSION_UNKNOWN)
+    .description('Text returned when /set-session cannot resolve the session it was given.')
+    .volatile(),
   sessionGroup: z
     .string()
     .default('')
@@ -262,6 +280,20 @@ export const Config = z.object({
     .max(1440)
     .default(30)
     .description('How long a question waits in the chat before the message is revoked and the question moves to the Web interface.')
+    .volatile(),
+  bridgeReply: z
+    .union([z.const('summary'), z.const('full')])
+    .default('summary')
+    .description(
+      'What the chat receives from a Web session that asked a question there: only the summary of the turn, or the whole reply. Summary keeps the long answer in the interface.',
+    )
+    .volatile(),
+  summaryMaxChars: z
+    .number()
+    .min(80)
+    .max(3500)
+    .default(600)
+    .description('Longest summary the chat accepts from a Web session. A longer one is cut at a word boundary.')
     .volatile(),
 });
 
@@ -603,6 +635,14 @@ export function resolveConfig(raw = {}) {
   const askTimeoutMinutes =
     Number.isFinite(configuredTimeout) && configuredTimeout >= 1 ? Math.min(configuredTimeout, 1440) : 30;
 
+  // What a chat receives from a session the gateway did not name. `summary` is the
+  // default because the whole reply belongs to the interface; `full` is the way
+  // back without moving the pin.
+  const bridgeReply = field('bridgeReply', 'summary') === 'full' ? 'full' : 'summary';
+  const configuredSummary = Number(field('summaryMaxChars', 600));
+  const summaryMaxChars =
+    Number.isFinite(configuredSummary) && configuredSummary >= 80 ? Math.min(Math.floor(configuredSummary), 3500) : 600;
+
   return {
     enabled: Boolean(field('enabled', false)),
     authDir: String(field('authDir', '/root/.dsh/chat-gateway/whatsapp')).trim(),
@@ -619,6 +659,8 @@ export function resolveConfig(raw = {}) {
     adoptGroups: new Set(adoptGroups.users),
     notifyRoute,
     askTimeoutMinutes,
+    bridgeReply,
+    summaryMaxChars,
     messages: {
       refusal: effectiveMessage('refusal', field('messageRefusal', ''), locale),
       paused: effectiveMessage('paused', field('messagePaused', ''), locale),
@@ -634,6 +676,9 @@ export function resolveConfig(raw = {}) {
       modelChanged: effectiveMessage('modelChanged', field('messageModelChanged', ''), locale),
       modelError: effectiveMessage('modelError', field('messageModelError', ''), locale),
       turnFailed: effectiveMessage('turnFailed', field('messageTurnFailed', ''), locale),
+      sessionList: effectiveMessage('sessionList', field('messageSessionList', ''), locale),
+      sessionChanged: effectiveMessage('sessionChanged', field('messageSessionChanged', ''), locale),
+      sessionUnknown: effectiveMessage('sessionUnknown', field('messageSessionUnknown', ''), locale),
     },
     routes,
     routeByUser: new Map(routes.map((route) => [route.user, route])),

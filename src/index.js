@@ -382,7 +382,7 @@ export function apply(ctx, rawConfig = {}) {
           ...(signal ? { signal } : {}),
         });
         const item = answer?.answers?.[0] ?? { selected: [], custom: '' };
-        return { answered: true, selected: [...(item.selected ?? [])], custom: item.custom ?? '' };
+        return { answered: true, selected: [...(item.selected ?? [])], custom: item.custom ?? '', source: 'web' };
       } catch (error) {
         log(`the question could not be handed to the interface: ${error instanceof Error ? error.message : String(error)}`);
         return null;

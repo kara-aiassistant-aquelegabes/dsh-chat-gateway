@@ -131,6 +131,73 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return catalog;
   }
 
+  /** Workspace a session has to belong to before the gateway can open it. */
+  function sessionWorkspace() {
+    return cwd ?? process.cwd();
+  }
+
+  /** Title DSH shows for a live session, when there is one. */
+  function titleOf(agent) {
+    if (!agent?.session) return '';
+    try {
+      const current = ctx.get?.('sessionTitle')?.get?.(agent.session);
+      return String(typeof current === 'string' ? current : current?.title ?? '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * Sessions a chat may be bound to, newest first.
+   *
+   * The store is workspace-scoped and a session carries the cwd it was created
+   * with, so anything from another directory is dropped here instead of failing
+   * at the first message. Subagent children and fork seeds are left out: a chat
+   * bound to one of those would be talking to a fragment.
+   *
+   * @param {{ limit?: number }} [options]
+   * @returns {Promise<{id: string, createdAt: number, alive: boolean, title: string}[]>}
+   */
+  async function listSessions({ limit = 8 } = {}) {
+    const persistence = get('sessionPersistence');
+    if (!persistence?.list) return [];
+    let snapshots = [];
+    try {
+      snapshots = (await persistence.list()) ?? [];
+    } catch (error) {
+      log(`listing sessions failed: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    }
+    const wanted = resolve(sessionWorkspace());
+    const rows = [];
+    for (const snapshot of snapshots) {
+      const header = snapshot?.header ?? {};
+      const id = String(header.id ?? '');
+      if (!id) continue;
+      if (header.cwd && resolve(String(header.cwd)) !== wanted) continue;
+      if (header.origin === 'subagent') continue;
+      if (header.isSeeded) continue;
+      const agent = ctx.agents?.get?.(SessionId(id)) ?? null;
+      rows.push({ id, createdAt: Number(header.createdAt) || 0, alive: Boolean(agent), title: titleOf(agent) });
+    }
+    rows.sort((left, right) => right.createdAt - left.createdAt);
+    const size = Math.max(1, Math.floor(Number(limit) || 8));
+    return rows.slice(0, size);
+  }
+
+  /** Header of one stored session, for validating a binding before it is written. */
+  async function statSession(id) {
+    const persistence = get('sessionPersistence');
+    if (!persistence?.stat || !id) return null;
+    try {
+      const snapshot = await persistence.stat(SessionId(String(id)));
+      if (!snapshot?.header) return null;
+      return { id: String(snapshot.header.id ?? id), cwd: snapshot.header.cwd ?? null };
+    } catch {
+      return null;
+    }
+  }
+
   async function ensureAgent(sessionId, options) {
     const existing = live.get(sessionId);
     if (existing) {
@@ -540,5 +607,5 @@ export function createRuntime(ctx, { cwd, sessionPrefix = 'chat', model, log, wo
     return () => listeners.delete(callback);
   }
 
-  return { ensureAgent, destroyAgent, buildUserMessage, onSessionEvent, live, hostDefault, listModels };
+  return { ensureAgent, destroyAgent, buildUserMessage, onSessionEvent, live, hostDefault, listModels, listSessions, statSession };
 }

@@ -22,6 +22,8 @@ const EN = {
     '- /resume reopens the channel',
     '- /send <path> sends a local file to this chat',
     '- /model lists the models and switches this chat',
+    '- /sessions lists the sessions and the one this chat is in',
+    '- /set-session binds this chat to another session, or back with off',
   ].join('\n'),
   ping: ['*Connected:* %connected_status%', '*Number:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'This number is not authorized on this channel.',
@@ -36,6 +38,14 @@ const EN = {
   modelChanged: '*Model set to:* %model%',
   modelError: 'I could not switch: %reason%',
   turnFailed: 'I could not run this turn: %reason%',
+  sessionList: [
+    '*Available sessions*',
+    'current: %current%',
+    '%sessions%',
+    'Use /set-session <number|id|last> or /set-session off',
+  ].join('\n'),
+  sessionChanged: 'Session changed to %session%',
+  sessionUnknown: 'I could not find the session %session%. Use /sessions and try again.',
 };
 
 const PT_BR = {
@@ -48,6 +58,8 @@ const PT_BR = {
     '- /resume reabre o canal',
     '- /send <caminho> envia um arquivo local para este chat',
     '- /model lista os modelos e troca o deste chat',
+    '- /sessions lista as sessões e mostra em qual este chat está',
+    '- /set-session vincula este chat a outra sessão, ou volta com off',
   ].join('\n'),
   ping: ['*Conectado:* %connected_status%', '*Número:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'Número não autorizado neste canal.',
@@ -62,6 +74,14 @@ const PT_BR = {
   modelChanged: '*Modelo definido:* %model%',
   modelError: 'Não consegui trocar: %reason%',
   turnFailed: 'Não consegui rodar este turno: %reason%',
+  sessionList: [
+    '*Sessões disponíveis*',
+    'atual: %current%',
+    '%sessions%',
+    'Use /set-session <número|id|last> ou /set-session off',
+  ].join('\n'),
+  sessionChanged: 'Sessão alterada para %session%',
+  sessionUnknown: 'Não encontrei a sessão %session%. Use /sessions e tente de novo.',
 };
 
 const ES = {
@@ -74,6 +94,8 @@ const ES = {
     '- /resume reabre el canal',
     '- /send <ruta> envía un archivo local a este chat',
     '- /model lista los modelos y cambia el de este chat',
+    '- /sessions lista las sesiones y muestra en cuál está este chat',
+    '- /set-session vincula este chat a otra sesión, o vuelve con off',
   ].join('\n'),
   ping: ['*Conectado:* %connected_status%', '*Número:* %owned_number%', '*Preset:* %preset%'].join('\n'),
   refusal: 'Número no autorizado en este canal.',
@@ -88,6 +110,14 @@ const ES = {
   modelChanged: '*Modelo definido:* %model%',
   modelError: 'No pude cambiar: %reason%',
   turnFailed: 'No pude ejecutar este turno: %reason%',
+  sessionList: [
+    '*Sesiones disponibles*',
+    'actual: %current%',
+    '%sessions%',
+    'Usa /set-session <número|id|last> o /set-session off',
+  ].join('\n'),
+  sessionChanged: 'Sesión cambiada a %session%',
+  sessionUnknown: 'No encontré la sesión %session%. Usa /sessions e inténtalo de nuevo.',
 };
 
 /** Every default text, keyed by locale. */

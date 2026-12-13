@@ -25,4 +25,6 @@ export const TEMPLATE_VARIABLES = [
   'error',
   'command',
   'count',
+  'current',
+  'sessions',
 ];
