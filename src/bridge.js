@@ -185,7 +185,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const texts = questionTexts(locale);
     let entry = null;
     if (record.quotedId) {
-      entry = list.find((item) => item.keyIds.has(String(record.quotedId))) ?? null;
+      entry = list.find((item) => item.keys.some((key) => String(key?.id) === String(record.quotedId))) ?? null;
     }
     if (!entry && list.length === 1) entry = list[0];
     if (!entry) {
@@ -225,7 +225,6 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
   async function ask({ sessionId, question, detail = '', options = [], multiSelect = false, timeoutMinutes, session, signal }) {
     const snapshot = getSnapshot();
     const locale = snapshot.locale;
-    const texts = questionTexts(locale);
     if (isPaused(stateFile())) {
       return { answered: false, error: 'the channel is paused; use /resume before asking' };
     }
@@ -240,7 +239,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     const body = plainForChat(
       renderQuestion({ question, detail, options, multiSelect, session: session || sessionId, locale }),
     );
-    const keyIds = new Set();
+    const keys = [];
     const chunks = chunkText(body);
     for (const [index, chunk] of chunks.entries()) {
       if (index > 0) await new Promise((resolve) => setTimeout(resolve, 350));
@@ -250,9 +249,9 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       } catch (error) {
         return { answered: false, error: `the question could not be sent: ${error instanceof Error ? error.message : String(error)}` };
       }
-      if (key?.id) keyIds.add(String(key.id));
+      if (key?.id) keys.push(key);
     }
-    if (keyIds.size === 0) return { answered: false, error: 'the WhatsApp socket is not connected' };
+    if (keys.length === 0) return { answered: false, error: 'the WhatsApp socket is not connected' };
 
     const configured = snapshot.askTimeoutMinutes;
     const wanted = Number(timeoutMinutes);
@@ -265,7 +264,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
     return await new Promise((resolve) => {
       let settled = false;
       let timer = null;
-      const entry = { keyIds, options, multiSelect, finish };
+      const entry = { keys, options, multiSelect, finish };
       function finish(value) {
         if (settled) return;
         settled = true;
@@ -277,9 +276,22 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
       function onAbort() {
         finish({ answered: false, cancelled: true });
       }
-      timer = setTimeout(() => {
-        void send(target, fillTemplate(texts.timeout, {})).catch(() => {});
+      /**
+       * The chat waited long enough: the message is revoked and the question goes
+       * back to the interface, where the session keeps waiting for an answer.
+       * Deleting first keeps the chat from carrying an option list nobody can use.
+       */
+      async function expire() {
+        if (settled) return;
+        for (const key of keys) {
+          const removed = await driver.deleteMessage(target, key).catch(() => false);
+          if (!removed) log(`question message ${key.id} could not be deleted from ${target}`);
+        }
+        bridged.delete(sessionId);
         finish({ answered: false, timedOut: true });
+      }
+      timer = setTimeout(() => {
+        void expire();
       }, Math.round(minutes * 60 * 1000));
       timer.unref?.();
       if (signal) {

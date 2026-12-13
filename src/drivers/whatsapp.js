@@ -238,6 +238,25 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     return sent?.key ?? null;
   }
 
+  /**
+   * Revoke one sent message for everyone.
+   *
+   * A question that expired in the chat is deleted before it is handed to the
+   * interface, so the chat never carries an option list that can no longer be
+   * answered. Best effort: WhatsApp refuses after a window and when the socket is
+   * down, and a failure here must not break the escalation.
+   */
+  async function deleteMessage(jid, key) {
+    const active = requireSocket();
+    if (!active || !key?.id) return false;
+    try {
+      await active.sendMessage(jid, { delete: key });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** React to one message. */
   async function sendReaction(jid, key, emoji) {
     const active = requireSocket();
@@ -310,6 +329,7 @@ export function createWhatsAppDriver({ authDir, onInbound, onGroupJoined, onLogg
     start,
     stop,
     sendText,
+    deleteMessage,
     sendReaction,
     sendTyping,
     sendFile,

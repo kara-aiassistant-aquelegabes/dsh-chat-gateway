@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeAnswer, parseAnswer, refusesGroup, renderQuestion } from '../src/questions.js';
+import { describeAnswer, parseAnswer, refusesGroup, renderQuestion, splitRecommended } from '../src/questions.js';
 
 const OPTIONS = [{ label: 'Publicar agora' }, { label: 'Esperar o teste', description: 'roda a suite antes' }];
 
-test('renderQuestion names the session and numbers the options', () => {
+test('renderQuestion puts the session, the question and the numbered options in that order', () => {
   const text = renderQuestion({
     question: 'Publico o release?',
     detail: 'O pin do perfil muda junto.',
@@ -12,12 +12,41 @@ test('renderQuestion names the session and numbers the options', () => {
     session: 'tarefa longa',
     locale: 'pt-BR',
   });
-  assert.match(text, /Decisão esperando em tarefa longa/);
-  assert.match(text, /Publico o release\?/);
-  assert.match(text, /O pin do perfil muda junto\./);
-  assert.match(text, /1\. Publicar agora/);
-  assert.match(text, /2\. Esperar o teste \(roda a suite antes\)/);
-  assert.match(text, /Responda com o número/);
+  assert.equal(
+    text,
+    [
+      '*tarefa longa*',
+      '',
+      'Publico o release?',
+      '',
+      'O pin do perfil muda junto.',
+      '',
+      '1. Publicar agora',
+      '2. Esperar o teste, roda a suite antes',
+      '',
+      'Responda com o número, ou escreva a resposta.',
+    ].join('\n'),
+  );
+});
+
+test('the recommended marker moves after the description, localized', () => {
+  const text = renderQuestion({
+    question: 'q',
+    options: [{ label: 'Publicar (Recommended)', description: 'sobe agora' }, { label: 'Esperar' }],
+    locale: 'pt-BR',
+  });
+  assert.match(text, /1\. Publicar, sobe agora \(recomendada\)/);
+  assert.doesNotMatch(text, /Recommended/);
+  const en = renderQuestion({ question: 'q', options: [{ label: 'Ship (Recommended)' }], locale: 'en' });
+  assert.match(en, /1\. Ship \(recommended\)/);
+});
+
+test('splitRecommended strips the marker from every spelling the model uses', () => {
+  assert.deepEqual(splitRecommended('Sim (Recommended)'), { label: 'Sim', recommended: true });
+  assert.deepEqual(splitRecommended('Sim (recomendada)'), { label: 'Sim', recommended: true });
+  assert.deepEqual(splitRecommended('Sim (recomendado)'), { label: 'Sim', recommended: true });
+  assert.deepEqual(splitRecommended('Sim'), { label: 'Sim', recommended: false });
+  assert.deepEqual(splitRecommended(''), { label: '', recommended: false });
 });
 
 test('renderQuestion without options asks for a written answer', () => {
@@ -36,10 +65,9 @@ test('renderQuestion adds the multi-select sentence only when several are allowe
 
 test('the question text follows the channel locale', () => {
   const en = renderQuestion({ question: 'q', options: OPTIONS, locale: 'en' });
-  assert.match(en, /Decision waiting/);
   assert.match(en, /Answer with the number/);
   const es = renderQuestion({ question: 'q', options: OPTIONS, locale: 'es' });
-  assert.match(es, /Decisión esperando/);
+  assert.match(es, /Responde con el número/);
 });
 
 test('parseAnswer reads a number, a list of numbers and the label itself', () => {
@@ -74,7 +102,26 @@ test('parseAnswer refuses an empty message', () => {
 
 test('describeAnswer shows the selection, or the typed answer', () => {
   assert.equal(describeAnswer({ selected: ['A', 'B'], custom: '' }), 'A, B');
+  assert.equal(describeAnswer({ selected: ['A (Recommended)'], custom: '' }), 'A');
   assert.equal(describeAnswer({ selected: [], custom: ' talvez ' }), 'talvez');
+});
+
+test('parseAnswer accepts a copied option line, with or without its number', () => {
+  const options = [{ label: 'Publicar agora' }, { label: 'Esperar o teste', description: 'roda a suite antes' }];
+  assert.deepEqual(parseAnswer({ text: '2. Esperar o teste, roda a suite antes', options }), {
+    selected: ['Esperar o teste'],
+    custom: '',
+  });
+  assert.deepEqual(parseAnswer({ text: 'Esperar o teste, roda a suite antes', options }), {
+    selected: ['Esperar o teste'],
+    custom: '',
+  });
+});
+
+test('parseAnswer matches a label whose recommended marker is not typed', () => {
+  const options = [{ label: 'Publicar (Recommended)' }, { label: 'Esperar' }];
+  assert.deepEqual(parseAnswer({ text: 'publicar', options }), { selected: ['Publicar (Recommended)'], custom: '' });
+  assert.deepEqual(parseAnswer({ text: '1', options }), { selected: ['Publicar (Recommended)'], custom: '' });
 });
 
 test('refusesGroup sees a rotated group id and accepts a direct chat', () => {

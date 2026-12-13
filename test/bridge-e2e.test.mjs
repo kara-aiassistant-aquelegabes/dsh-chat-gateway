@@ -37,6 +37,7 @@ function harness(overrides = {}, options = {}) {
   const root = inherited ? join(inherited, '..') : mkdtempSync(join(tmpdir(), 'chat-gateway-e2e-'));
   const authDir = join(root, 'whatsapp');
   const sent = [];
+  const deleted = [];
   const followups = [];
   const created = [];
   const sections = [];
@@ -110,6 +111,10 @@ function harness(overrides = {}, options = {}) {
       sent.push({ jid, text, id });
       return { id };
     },
+    deleteMessage: async (jid, key) => {
+      deleted.push({ jid, key });
+      return true;
+    },
     sendReaction: async () => true,
     sendTyping: async () => {},
     sendFile: async () => true,
@@ -165,6 +170,7 @@ function harness(overrides = {}, options = {}) {
     logs,
     listeners,
     liveAgents,
+    deleted,
     authDir,
     cleanup,
   };
@@ -657,14 +663,19 @@ t('an answer with free text becomes the custom answer', async () => {
   }
 });
 
-t('a question nobody answers times out and the session goes on', async () => {
+t('a question nobody answers is revoked and reported as timed out', async () => {
   const h = harness({ notifyRoute: AUTH });
   try {
     await h.bridge.handleInbound(dm(AUTH, 'oi'));
     const answer = await h.bridge.ask({ sessionId: 'web-session-3', question: 'q', timeoutMinutes: 0.001 });
     assert.equal(answer.answered, false);
     assert.equal(answer.timedOut, true);
-    assert.match(h.sent.at(-1).text, /sem resposta/i);
+    // The chat must not keep an option list nobody can answer any more.
+    assert.equal(h.deleted.length, 1);
+    assert.equal(h.deleted[0].jid, `${AUTH}@s.whatsapp.net`);
+    assert.match(h.deleted[0].key.id, /^sent-/);
+    // The question text stays the last thing sent: no expiry notice in the chat.
+    assert.match(h.sent.at(-1).text, /Responda com o número/);
   } finally {
     h.cleanup();
   }

@@ -11,31 +11,28 @@ import { isGroupSession } from './keys.js';
 
 const TEXTS = {
   en: {
-    header: '*Decision waiting in %session%*',
     hint: 'Answer with the number, or write the answer.',
     multi: 'Several options may be picked, comma separated.',
+    recommended: 'recommended',
     answered: 'Noted: %answer%',
-    timeout: 'No answer, the session goes on without this decision.',
     unreadable: 'I could not read that as an answer. %hint%',
     several: '%count% questions are open. Answer by quoting the question message.',
     oneOnly: 'Pick one option only, or write the answer in words.',
   },
   'pt-BR': {
-    header: '*Decisão esperando em %session%*',
     hint: 'Responda com o número, ou escreva a resposta.',
     multi: 'Pode escolher mais de uma, separadas por vírgula.',
+    recommended: 'recomendada',
     answered: 'Anotado: %answer%',
-    timeout: 'Sem resposta, a sessão segue sem essa decisão.',
     unreadable: 'Não consegui ler isso como resposta. %hint%',
     several: 'Há %count% perguntas abertas. Responda citando a mensagem da pergunta.',
     oneOnly: 'Escolha uma opção só, ou escreva a resposta em palavras.',
   },
   es: {
-    header: '*Decisión esperando en %session%*',
     hint: 'Responde con el número, o escribe la respuesta.',
     multi: 'Puedes elegir varias, separadas por coma.',
+    recommended: 'recomendada',
     answered: 'Anotado: %answer%',
-    timeout: 'Sin respuesta, la sesión sigue sin esa decisión.',
     unreadable: 'No pude leer eso como respuesta. %hint%',
     several: 'Hay %count% preguntas abiertas. Responde citando el mensaje de la pregunta.',
     oneOnly: 'Elige una sola opción, o escribe la respuesta con palabras.',
@@ -56,7 +53,24 @@ function fill(text, values) {
 }
 
 /**
+ * Split a "(Recommended)" marker out of an option label.
+ *
+ * The model-facing convention, inherited from `ask_user_question`, is to put the
+ * recommended option first and append `(Recommended)` to its label. In a chat
+ * message the marker reads better after the description, so it is moved there.
+ */
+export function splitRecommended(label) {
+  const raw = String(label ?? '').trim();
+  const match = /\s*\((recommended|recomendada|recomendado)\)\s*$/i.exec(raw);
+  if (!match) return { label: raw, recommended: false };
+  return { label: raw.slice(0, match.index).trim(), recommended: true };
+}
+
+/**
  * Render one question as the message the operator reads.
+ *
+ * The shape is the one the operator asked for: the question, then one numbered
+ * line per option as `title, description (recommended)`, then how to answer.
  *
  * @param {object} input
  * @param {string} input.question the decision to make
@@ -70,8 +84,11 @@ function fill(text, values) {
 export function renderQuestion({ question, detail, options = [], multiSelect = false, session = '', locale = 'pt-BR' }) {
   const texts = questionTexts(locale);
   const lines = [];
-  lines.push(fill(texts.header, { session: session || 'DSH' }));
-  lines.push('');
+  const title = String(session ?? '').trim();
+  if (title) {
+    lines.push(`*${title}*`);
+    lines.push('');
+  }
   const body = String(question ?? '').trim();
   if (body) lines.push(body);
   const extra = String(detail ?? '').trim();
@@ -82,16 +99,28 @@ export function renderQuestion({ question, detail, options = [], multiSelect = f
   if (options.length > 0) {
     lines.push('');
     for (const [index, option] of options.entries()) {
+      const { label, recommended } = splitRecommended(option?.label);
       const description = String(option?.description ?? '').trim();
-      lines.push(`${index + 1}. ${String(option?.label ?? '').trim()}${description ? ` (${description})` : ''}`);
+      const parts = [label, description].filter(Boolean);
+      const mark = recommended ? ` (${texts.recommended})` : '';
+      lines.push(`${index + 1}. ${parts.join(', ')}${mark}`);
     }
-    lines.push('');
-    lines.push(multiSelect ? `${texts.hint} ${texts.multi}` : texts.hint);
-  } else {
-    lines.push('');
-    lines.push(texts.hint);
   }
+  lines.push('');
+  lines.push(multiSelect ? `${texts.hint} ${texts.multi}` : texts.hint);
   return lines.join('\n').trim();
+}
+
+/** The label the operator actually reads, without the recommended marker. */
+function visibleLabel(option) {
+  return splitRecommended(option?.label).label;
+}
+
+/** The whole rendered line of one option, for a copied reply. */
+function renderedLine(option) {
+  const label = visibleLabel(option);
+  const description = String(option?.description ?? '').trim();
+  return [label, description].filter(Boolean).join(', ');
 }
 
 /** Read one option token: a 1-based number, or the label itself. */
@@ -102,21 +131,22 @@ function matchOption(token, options) {
     return index >= 0 && index < options.length ? String(options[index]?.label ?? '') : null;
   }
   const lower = cleaned.toLowerCase();
-  const found = options.find((option) => String(option?.label ?? '').trim().toLowerCase() === lower);
+  const found = options.find((option) => visibleLabel(option).toLowerCase() === lower);
   return found ? String(found.label) : null;
 }
 
 /**
  * Read a WhatsApp reply as the answer to one question.
  *
- * A reply made only of option numbers or labels selects those options; anything
- * else is free text. A reply that mixes a selection with words is taken as free
- * text as a whole, because guessing which half was meant is how an answer gets
- * silently rewritten.
+ * A reply made only of option numbers or labels selects those options; the whole
+ * rendered line ("2. Title, description") counts as the label. Anything else is
+ * free text. A reply that mixes a selection with words is taken as free text as a
+ * whole, because guessing which half was meant is how an answer gets silently
+ * rewritten.
  *
  * @param {object} input
  * @param {string} input.text what the operator wrote
- * @param {{label: string}[]} [input.options]
+ * @param {{label: string, description?: string}[]} [input.options]
  * @param {boolean} [input.multiSelect]
  * @param {string} [input.locale]
  * @returns {{ selected: string[], custom: string } | { error: string }}
@@ -126,6 +156,15 @@ export function parseAnswer({ text, options = [], multiSelect = false, locale = 
   const value = String(text ?? '').trim();
   if (!value) return { error: 'an empty message is not an answer' };
   if (options.length === 0) return { selected: [], custom: value };
+
+  // A copied line counts: the number is stripped, then the whole "title,
+  // description" is compared against what the message showed.
+  const copied = options.find((option) => {
+    const line = renderedLine(option).toLowerCase();
+    const withoutNumber = value.replace(/^\d+\.\s*/, '').toLowerCase();
+    return line.length > 0 && (line === value.toLowerCase() || line === withoutNumber);
+  });
+  if (copied) return { selected: [String(copied.label)], custom: '' };
 
   const tokens = value
     .split(/[,;]/)
@@ -150,7 +189,7 @@ export function parseAnswer({ text, options = [], multiSelect = false, locale = 
 
 /** How the answer reads in the acknowledgement line. */
 export function describeAnswer({ selected = [], custom = '' }) {
-  if (selected.length > 0) return selected.join(', ');
+  if (selected.length > 0) return selected.map((label) => splitRecommended(label).label).join(', ');
   return String(custom ?? '').trim();
 }
 

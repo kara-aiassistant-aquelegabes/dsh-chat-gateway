@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+- The question message now reads the way the operator asked for it: the session title,
+  the question, then one numbered line per option as `title, description
+  (recommended)`, then how to answer. The `(Recommended)` suffix the model appends to
+  a label is moved after the description and localized (`recomendada`), so the marker
+  does not sit inside the option name.
+- The answer parser accepts the whole line copied from the message, with or without
+  its number, and matches a label whose recommended marker was never typed. The
+  acknowledgement shows the label without the marker.
+- `askTimeoutMinutes` now means how long the chat waits before the question moves
+  back to the Web interface. On expiry the plugin revokes the chat message with a
+  Baileys `delete` and asks the same question through `ctx.userQuestions`, the seam
+  `ask_user_question` already uses, so the session keeps waiting in the interface
+  instead of going on without a decision. The browser answer becomes the tool result.
+  Without an answer UI the tool returns `timedOut`, as before.
+- The asking session stops reporting its turn to the chat once the question is
+  revoked, so a later answer typed in the browser does not leak into WhatsApp.
+- `driver.deleteMessage` is a new best-effort path: WhatsApp refuses after its own
+  window and when the socket is down, and a refusal never breaks the escalation.
+- 155 tests, including the message shape, the recommended marker in every spelling,
+  a copied option line, the revoke on expiry and the hand-off to the interface.
+
 ## 0.2.1 — 2026-12-13
 
 - `whatsapp_ask` is registered as soon as the tool registry exists, instead of only

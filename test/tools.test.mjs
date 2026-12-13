@@ -100,3 +100,46 @@ t('a timeout result keeps the shape the model reads', async () => {
   const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
   assert.deepEqual(value, { answered: false, selected: [], timedOut: true });
 });
+
+t('an expired chat question is handed to the interface and its answer returned', async () => {
+  const seen = [];
+  const tool = buildAskTool({
+    ask: async () => ({ answered: false, timedOut: true }),
+    escalate: async (input) => {
+      seen.push(input);
+      return { answered: true, selected: ['Sim'], custom: '' };
+    },
+  });
+  const agent = liveAgent(WEB_SESSION);
+  const value = await call(tool, { question: 'Publico?', options: [{ label: 'Sim' }] }, agent);
+  assert.deepEqual(value, { answered: true, selected: ['Sim'], custom: '' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].question, 'Publico?');
+  assert.deepEqual(seen[0].options, [{ label: 'Sim' }]);
+  assert.equal(seen[0].agent, agent);
+});
+
+t('a chat answer never reaches the interface', async () => {
+  let escalated = false;
+  const tool = buildAskTool({
+    ask: async () => ({ answered: true, selected: ['Não'], custom: '' }),
+    escalate: async () => {
+      escalated = true;
+      return null;
+    },
+  });
+  const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
+  assert.equal(escalated, false);
+  assert.deepEqual(value, { answered: true, selected: ['Não'], custom: '' });
+});
+
+t('a timeout with no interface answerer is reported as a timeout', async () => {
+  const tool = buildAskTool({
+    ask: async () => ({ answered: false, timedOut: true }),
+    escalate: async () => null,
+  });
+  const value = await call(tool, { question: 'Publico?' }, liveAgent(WEB_SESSION));
+  assert.equal(value.answered, false);
+  assert.equal(value.timedOut, true);
+  assert.match(value.error, /interface could not take the question/);
+});

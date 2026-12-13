@@ -56,6 +56,7 @@ function log(text) {
 function driverFacade() {
   return {
     sendText: (...args) => HOLDER.driver.sendText(...args),
+    deleteMessage: (...args) => HOLDER.driver.deleteMessage(...args),
     sendReaction: (...args) => HOLDER.driver.sendReaction(...args),
     sendTyping: (...args) => HOLDER.driver.sendTyping(...args),
     sendFile: (...args) => HOLDER.driver.sendFile(...args),
@@ -352,6 +353,41 @@ export function apply(ctx, rawConfig = {}) {
       }
       return String(session?.header?.id ?? '').split(':').pop() || 'DSH';
     };
+    /**
+     * Hand the expired question to the interface.
+     *
+     * `ctx.userQuestions` is the same seam `ask_user_question` uses, and the
+     * answer UI for it is the Web card, so the session waits there exactly as it
+     * would have without the channel. No answerer, or an agent the registry no
+     * longer knows, returns null and the tool reports the timeout.
+     */
+    const escalate = async ({ question, detail, options, multiSelect, agent, signal }) => {
+      const userQuestions = typeof ctx.get === 'function' ? ctx.get('userQuestions') : ctx.userQuestions;
+      if (!userQuestions?.ask || !agent) {
+        log('the question expired in the chat and userQuestions is unavailable; the turn goes on without it');
+        return null;
+      }
+      try {
+        const answer = await userQuestions.ask({
+          questions: [
+            {
+              id: 'whatsapp_ask',
+              question,
+              ...(detail ? { detail } : {}),
+              ...(options.length > 0 ? { options } : {}),
+              ...(multiSelect ? { multiSelect: true } : {}),
+            },
+          ],
+          agent,
+          ...(signal ? { signal } : {}),
+        });
+        const item = answer?.answers?.[0] ?? { selected: [], custom: '' };
+        return { answered: true, selected: [...(item.selected ?? [])], custom: item.custom ?? '' };
+      } catch (error) {
+        log(`the question could not be handed to the interface: ${error instanceof Error ? error.message : String(error)}`);
+        return null;
+      }
+    };
     return tools.register(
       buildAskTool({
         ask: (input) => {
@@ -362,6 +398,7 @@ export function apply(ctx, rawConfig = {}) {
           return bridge.ask(input);
         },
         describeSession,
+        escalate,
         registry: ctx.agents,
         log,
       }),

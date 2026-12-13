@@ -77,7 +77,7 @@ restart is needed.
 | `allowedModelsText` | Models the gateway may use, one `provider/model` per line. Empty allows every model. |
 | `adoptGroupsText` | Groups allowed to take back a session the Web interface already holds, one group JID per line. Empty adopts no group. |
 | `notifyRoute` | Route (number or LID) that receives the questions a session sends with `whatsapp_ask`. Empty turns the tool off. |
-| `askTimeoutMinutes` | How long a question waits for an answer. Default 30, capped at 1440. |
+| `askTimeoutMinutes` | How long the chat waits before the question moves to the Web interface. Default 30, capped at 1440. |
 | `message*` | The fourteen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
@@ -283,36 +283,60 @@ says so on every adoption:
 ## Asking the operator from another session
 
 `whatsapp_ask` is a tool every session sees, chat or Web. It sends the question to
-the chat named by `notifyRoute`, waits for the answer, and returns it as the tool
-result, so a turn that needed a decision keeps going instead of sitting blocked on
-a browser nobody is looking at.
+the chat named by `notifyRoute` as an ordinary message, waits for the answer, and
+returns it as the tool result, so a turn that needed a decision keeps going instead
+of sitting blocked on a browser nobody is looking at.
 
 ```json
 {
-  "question": "Publico o release?",
+  "question": "Quais dessas opções devo seguir?",
   "options": [
-    { "label": "Sim" },
-    { "label": "Esperar o teste", "description": "roda a suite antes" }
+    { "label": "Publicar agora (Recommended)", "description": "sobe com a tag" },
+    { "label": "Esperar o teste", "description": "roda a suíte antes" }
   ]
 }
 ```
 
-The operator answers with the option number, with the label, or with free text; a
-number outside the list is read as free text. A reply quoting the question is
-matched to it, and when only one question is open in that chat any message answers
-it. While the question is open, the asking session reports its turn to that chat,
-so the follow-up of the answer arrives on the phone too. The report stops when the
-turn ends.
+The chat receives exactly this:
 
-The tool refuses four situations instead of hanging:
+```
+*DSH Chat Gateway*
+
+Quais dessas opções devo seguir?
+
+1. Publicar agora, sobe com a tag (recomendada)
+2. Esperar o teste, roda a suíte antes
+
+Responda com o número, ou escreva a resposta.
+```
+
+The first line is the session title, so a phone answering for several sessions knows
+which one is asking. The recommended marker comes from the `(Recommended)` suffix
+the tool description asks for, moved after the description and localized.
+
+The operator answers with the option number, with the label, with the whole line
+copied from the message, or with free text; a number outside the list is read as
+free text. A reply quoting the question is matched to it, and when only one
+question is open in that chat any message answers it. While the question is open,
+the asking session reports its turn to that chat, so the follow-up of the answer
+arrives on the phone too. The report stops when the turn ends.
+
+**The deadline hands the question back to the interface.** After
+`askTimeoutMinutes` without an answer, the plugin revokes the chat message (a
+Baileys revoke, so it disappears on both sides) and asks the same question through
+the Web card, which is the `ctx.userQuestions` seam `ask_user_question` already
+uses. The session keeps waiting there instead of going on without a decision, and
+the answer typed in the browser becomes the tool result. If no answer UI is
+available, the tool returns `timedOut` and the turn continues.
+
+The tool refuses four other situations instead of hanging:
 
 - a group chat, because a decision one person makes must not be posted where
   everyone reads it (the group agent also has the tool denied);
 - a delegated child, the same rule `ask_user_question` applies;
-- a channel that is paused, or has no `notifyRoute`, or whose route never wrote to
-  the bot (which is what gives the delivery target);
-- the deadline: after `askTimeoutMinutes` the question returns `timedOut` and the
-  turn continues without it.
+- a channel that is paused;
+- a channel with no `notifyRoute`, or whose route never wrote to the bot (which is
+  what gives the delivery target).
 
 ## Pairing
 
@@ -389,13 +413,13 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The suite has 148 cases and covers routing, identity matching, group policy,
+The suite has 155 cases and covers routing, identity matching, group policy,
 session ids and rotation, adoption of a live agent, question rendering and parsing,
-model resolution, text shaping and section splitting, state and the channel
-lifecycle with no socket and no DSH process. The integration cases drive the real
-bridge and runtime through fake agents; they import the `@deepseek-ai/*` packages
-the host supplies, so on a runner without them those cases are skipped with a stated
-reason instead of failing.
+the expiry hand-off to the interface, model resolution, text shaping and section
+splitting, state and the channel lifecycle with no socket and no DSH process. The
+integration cases drive the real bridge and runtime through fake agents; they import
+the `@deepseek-ai/*` packages the host supplies, so on a runner without them those
+cases are skipped with a stated reason instead of failing.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.

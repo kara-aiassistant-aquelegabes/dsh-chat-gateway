@@ -14,6 +14,8 @@ import { refusesGroup } from './questions.js';
 const DESCRIPTION = [
   'Ask the operator a question on WhatsApp and wait for the answer.',
   'Use it when a decision has to reach the person away from this interface, such as a long task that cannot continue without a choice.',
+  'The question arrives as a chat message with numbered options; the operator answers with a number, the label, or free text, preferably quoting the message.',
+  'If nobody answers before the timeout, the message is revoked and the question moves to this interface, where it keeps waiting.',
   'The answer comes back as this result and the turn keeps going.',
   'Not available in group chats.',
 ].join(' ');
@@ -22,10 +24,12 @@ const DESCRIPTION = [
  * @param {object} options
  * @param {(input: object) => Promise<object>} options.ask the bridge entry point
  * @param {(agent: object) => string} options.describeSession display label
+ * @param {(input: object) => Promise<object|null>} [options.escalate] hand the
+ *   question to the interface when the chat wait expires
  * @param {object} [options.registry] agents registry, for the live-root check
  * @param {(text: string) => void} [options.log]
  */
-export function buildAskTool({ ask, describeSession, registry, log = () => {} }) {
+export function buildAskTool({ ask, describeSession, escalate, registry, log = () => {} }) {
   return defineTool({
     name: 'whatsapp_ask',
     description: DESCRIPTION,
@@ -101,17 +105,27 @@ export function buildAskTool({ ask, describeSession, registry, log = () => {} })
             })
             .filter(Boolean)
         : [];
+      const detail = String(args?.detail ?? '').trim();
+      const multiSelect = Boolean(args?.multi_select);
       try {
         const answer = await ask({
           sessionId,
           question,
-          detail: String(args?.detail ?? '').trim(),
+          detail,
           options,
-          multiSelect: Boolean(args?.multi_select),
+          multiSelect,
           timeoutMinutes: args?.timeout_minutes,
           session: typeof describeSession === 'function' ? describeSession(agent) : sessionId,
           signal: exec?.signal,
         });
+        if (answer?.timedOut && typeof escalate === 'function') {
+          // The chat message is gone by now, so the question moves to the
+          // interface and the session keeps waiting there instead of going on
+          // without a decision.
+          const handed = await escalate({ question, detail, options, multiSelect, agent, signal: exec?.signal });
+          if (handed) return { answered: false, selected: [], ...handed };
+          return { answered: false, selected: [], timedOut: true, error: 'no answer in the chat and the interface could not take the question' };
+        }
         return { answered: false, selected: [], ...answer };
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

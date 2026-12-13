@@ -261,7 +261,7 @@ export const Config = z.object({
     .min(1)
     .max(1440)
     .default(30)
-    .description('How long a question waits for an answer before the session goes on without it.')
+    .description('How long a question waits in the chat before the message is revoked and the question moves to the Web interface.')
     .volatile(),
 });
 
