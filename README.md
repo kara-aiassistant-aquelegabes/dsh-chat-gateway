@@ -30,7 +30,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.5.0
+pnpm add github:<owner>/dsh-chat-gateway#v0.6.0
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
@@ -44,6 +44,14 @@ the client half that renders the configuration page.
 five tabs. Every field is volatile, so a save applies within two seconds and no
 restart is needed.
 
+The page follows the DSH interface language and ships UI dictionaries in English
+(`en`), Portuguese (`pt`), Spanish (`es`) and Simplified Chinese (`zh`); a
+browser that asks for `pt-BR` or `zh-CN` is matched to the built-in host locale.
+The `locale` field below only chooses the language of the canned replies.
+Categories render with the native segmented tabs, single-choice fields use the
+searchable select, boolean fields use switches, single-line fields use the
+native input and the save action uses the native button.
+
 | Tab | What it holds |
 |---|---|
 | Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
@@ -55,7 +63,7 @@ restart is needed.
 | Field | Meaning |
 |---|---|
 | `enabled` | Open the channel. Off loads the plugin disabled. |
-| `locale` | Language of the canned replies: `en` (default), `pt-BR` or `es`. The page labels follow the DSH interface language instead. |
+| `locale` | Language of the canned replies: `en` (default), `pt-BR` or `es`. The page labels follow the DSH interface language (`en`, `pt`, `es` or `zh`) instead. |
 | `authDir` | Where the WhatsApp device credential lives. Keep it on a persisted volume. |
 | `pairingReset` | Turn on to discard the credential and pair again. Turn off afterwards. |
 | `pairingPhone` | Own number of the linked account, used for the pairing code. |
@@ -160,10 +168,15 @@ list is a filter, not a preference: when it is not empty, anything outside it is
 refused and the first allowed model runs instead, so a chat can never use a model
 nobody ticked.
 
-The Channel tab renders the catalog the host serves, as checkboxes. The page reads
-it from this bundle's own `GET /kara-chat-gateway/models`, because the browser
-cannot reach the `llm` service; if that route is unavailable the page falls back to
-typing the ids.
+The Channel tab renders the catalog the host serves as a searchable multi-select
+built on native checkboxes, and the default model as a searchable select that
+includes an empty DSH-default option. Stored allowed models that are no longer in
+the current catalog stay as extra options so an existing allow list survives a
+catalog change and can still be unticked. The page reads the catalog from this
+bundle's own `GET /kara-chat-gateway/models`, because the browser cannot reach
+the `llm` service; if that route fails or returns nothing, the page falls back to
+the localized manual textarea for `allowedModelsText` and a text input for
+`defaultModel`, and the error detail is shown with a localized prefix.
 
 `/model` in a chat lists the allowed models, with the active one in the header.
 `/model 2` picks by the printed index, `/model provider/model` by id, and
@@ -505,13 +518,17 @@ npm ci --ignore-scripts --legacy-peer-deps
 npm test
 ```
 
-The suite has 156 cases and covers routing, identity matching, group policy,
+The suite has 193 cases and covers routing, identity matching, group policy,
 session ids and rotation, adoption of a live agent, question rendering and parsing,
 the expiry hand-off to the interface, model resolution, text shaping and section
-splitting, state and the channel lifecycle with no socket and no DSH process. The
-integration cases drive the real bridge and runtime through fake agents; they import
-the `@deepseek-ai/*` packages the host supplies, so on a runner without them those
-cases are skipped with a stated reason instead of failing.
+splitting, state and the channel lifecycle with no socket and no DSH process, plus
+the settings page contract: dictionary keys and placeholders across `en`, `pt`,
+`es` and `zh`, locale metadata files, tab and tabpanel semantics, searchable
+selects and multi-select, native switches, localized summary and the absence of
+raw selects and boolean checkboxes. The integration cases drive the real bridge
+and runtime through fake agents; they import the `@deepseek-ai/*` packages the
+host supplies, so on a runner without them those cases are skipped with a stated
+reason instead of failing.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.

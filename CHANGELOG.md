@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0 — 2026-12-16
+
+- Aligned the configuration page with the DSH plugin UI standards. The five
+  categories now render on the native `SegmentedTabs`, with one `tabpanel` whose
+  `id` and `aria-labelledby` match the selected tab. The model block, the
+  variables reference and the group-limits hint render inside that panel, and the
+  unsaved draft stays in the page parent while tabs switch.
+- The four single-choice fields (`locale`, `bridgeReply`, `foreignGroups`,
+  `strangers`) and the default model use the local searchable select built on
+  the native `Menu`, with localized search, placeholder, empty and clear labels.
+  The four boolean fields use the native `Switch`, single-line fields use the
+  native `Input`, the save action uses the native `Button`, and multiline reply
+  and route fields keep textareas. The undefined `--dsw-alias-bg-l2` fallback and
+  hardcoded colors were replaced with theme tokens; no raw `<select>` or boolean
+  checkbox remains.
+- The model allow list uses a searchable multi-select built on native `Input` and
+  `Checkbox`. Stored allowed ids that are missing from the current catalog stay
+  as extra options, and the default model select carries an empty DSH-default
+  option. When the catalog route fails or returns nothing, the page falls back to
+  the manual textarea and text input, and the fetch error detail now has a
+  localized prefix.
+- Interface copy registers under the exact host locale keys `{ en, pt, es, zh }`;
+  the former `pt-BR` UI dictionary is `pt` and Simplified Chinese is complete.
+  The card summary is localized, and metadata locale files
+  `locale/{en,pt,es,zh}.json` ship through `./locale/*.json`. The channel
+  reply-language content tables (`MESSAGE_DEFAULTS`, `VARIABLES`, `LOCALE_IDS`
+  and the config locale enum) stay `en`, `pt-BR` and `es`.
+- 193 tests, including dictionary key and placeholder parity, metadata files, tab
+  and tabpanel semantics, searchable controls, switches, model option
+  preservation and the catalog fallback.
+
 ## 0.5.0 — 2026-12-13
 
 - Compatible with DSH 0.3.0-rc.1. The `@deepseek-ai/*` peer ranges moved from the

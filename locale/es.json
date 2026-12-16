@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Canal de WhatsApp",
+    "description": "Un canal de WhatsApp en proceso para DeepSeek Harness: un preset por chat autorizado, grupos con su propia política, lista de modelos permitidos, respuestas localizadas y un socket dentro de dsh web, configurado desde la página de Plugins."
+  }
+}
