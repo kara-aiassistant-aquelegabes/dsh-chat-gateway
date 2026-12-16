@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WhatsApp 频道",
+    "description": "DeepSeek Harness 的进程内 WhatsApp 频道：每个授权聊天使用独立的预设，群组拥有各自的策略，支持模型允许列表与多语言回复模板，并在 dsh web 内运行一个套接字，全部在“插件”页面配置。"
+  }
+}

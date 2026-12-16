@@ -18,6 +18,7 @@ window.__ModuleLoader__.load({
   id: '@kara/dsh-chat-gateway',
   factory(require) {
     const React = require('react');
+    const { SegmentedTabs, Menu, Switch, Checkbox, Input, Button } = require('@deepseek-ai/dsh-client-ui-primitives/client');
     const h = React.createElement;
 
     /** Locale namespace owned by this client half. */
@@ -134,9 +135,315 @@ window.__ModuleLoader__.load({
       return table[messageKey] ?? '';
     }
 
+    /** Diacritic-insensitive option filter shared by both searchable fields. */
+    function normalizeOptionText(value) {
+      return String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLocaleLowerCase();
+    }
+
+    /** Filter selectable options by label, ignoring case and diacritics. */
+    function filterOptions(options, query) {
+      const needle = normalizeOptionText(query);
+      if (needle === '') return options;
+      return options.filter((option) => normalizeOptionText(option.label).includes(needle));
+    }
+
+    /** Replace `{name}` placeholders when a test or host translator ignores params. */
+    function formatText(t, key, params) {
+      let text = typeof t === 'function' ? t(key, params) : key;
+      if (typeof text !== 'string') text = String(text);
+      if (params) {
+        for (const [name, value] of Object.entries(params)) {
+          const token = `{${name}}`;
+          if (text.includes(token)) text = text.split(token).join(String(value));
+        }
+      }
+      return text;
+    }
+
+    /**
+     * Adapted from `dsh-plugin-standards/assets/searchable-select.js`.
+     *
+     * This client is a hand-written lazy-CJS bundle loaded through
+     * `window.__ModuleLoader__.load`, so the plain ES module asset is adapted
+     * inside `factory(require)` with the React runtime and native `Menu`.
+     */
+    function createSearchableSelect({ React: runtime, Menu: menuAtom }) {
+      const create = runtime.createElement;
+
+      function SearchableSelect({
+        label,
+        value,
+        options,
+        onChange,
+        placeholder,
+        searchLabel,
+        emptyMessage,
+        clearLabel,
+        disabled = false,
+        portal = false,
+      }) {
+        const [open, setOpen] = runtime.useState(false);
+        const [query, setQuery] = runtime.useState('');
+        const selected = options.find((option) => option.value === value);
+        const visible = filterOptions(options, query);
+        const items = visible.map((option) => ({
+          id: String(option.value),
+          label: option.label,
+          disabled: option.disabled === true,
+        }));
+
+        function close() {
+          setOpen(false);
+          setQuery('');
+        }
+
+        const anchor = create(
+          'button',
+          {
+            type: 'button',
+            'aria-label': label,
+            'aria-haspopup': 'menu',
+            'aria-expanded': open,
+            disabled,
+            onClick: () => {
+              if (open) close();
+              else {
+                setQuery('');
+                setOpen(true);
+              }
+            },
+            style: selectTriggerStyle,
+          },
+          selected === undefined ? placeholder : selected.label,
+        );
+
+        return create(
+          'div',
+          { style: searchFieldStyle, 'data-searchable-select': true },
+          create('span', { style: searchLabelStyle }, label),
+          create(menuAtom, {
+            open,
+            anchor,
+            items,
+            selectedId: selected === undefined ? undefined : String(selected.value),
+            onSelect: (id) => {
+              const next = options.find((option) => String(option.value) === id);
+              if (next !== undefined) onChange(next.value);
+              close();
+            },
+            onClose: close,
+            search: {
+              label: searchLabel,
+              value: query,
+              onChange: setQuery,
+              clearLabel,
+              emptyMessage,
+            },
+            maxVisibleRows: 10,
+            portal,
+            align: 'start',
+            side: 'bottom',
+          }),
+        );
+      }
+
+      return SearchableSelect;
+    }
+
+    /**
+     * Adapted from `dsh-plugin-standards/assets/searchable-multi-select.js`.
+     * Same lazy-CJS adaptation as the single select, with native `Input` and
+     * `Checkbox` atoms.
+     */
+    function createSearchableMultiSelect({ React: runtime, Input: inputAtom, Checkbox: checkboxAtom }) {
+      const create = runtime.createElement;
+
+      function SearchableMultiSelect({
+        label,
+        values,
+        options,
+        onChange,
+        summary,
+        placeholder,
+        searchLabel,
+        emptyMessage,
+        clearLabel,
+        disabled = false,
+      }) {
+        const [open, setOpen] = runtime.useState(false);
+        const [query, setQuery] = runtime.useState('');
+        const rootRef = runtime.useRef(null);
+        const inputRef = runtime.useRef(null);
+        const selectedSet = new Set(values);
+        const selectedOptions = options.filter((option) => selectedSet.has(option.value));
+        const visible = filterOptions(options, query);
+
+        function close() {
+          setOpen(false);
+          setQuery('');
+        }
+
+        runtime.useEffect(() => {
+          if (!open) return undefined;
+          function onPointerDown(event) {
+            if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
+              close();
+            }
+          }
+          function onKeyDown(event) {
+            if (event.key === 'Escape') close();
+          }
+          document.addEventListener('pointerdown', onPointerDown);
+          document.addEventListener('keydown', onKeyDown);
+          inputRef.current?.focus();
+          return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+          };
+        }, [open]);
+
+        function toggle(optionValue) {
+          const next = selectedSet.has(optionValue)
+            ? values.filter((item) => item !== optionValue)
+            : [...values, optionValue];
+          onChange(next);
+        }
+
+        const trigger = create(
+          'button',
+          {
+            type: 'button',
+            'aria-label': label,
+            'aria-haspopup': 'true',
+            'aria-expanded': open,
+            disabled,
+            onClick: () => {
+              if (open) close();
+              else setOpen(true);
+            },
+            style: selectTriggerStyle,
+          },
+          selectedOptions.length === 0 ? placeholder : summary(selectedOptions),
+        );
+
+        const panel = open
+          ? create(
+              'div',
+              { role: 'group', 'aria-label': label, style: multiPanelStyle },
+              create(inputAtom, {
+                ref: inputRef,
+                value: query,
+                onChange: (event) => setQuery(event.target.value),
+                placeholder: searchLabel,
+                'aria-label': searchLabel,
+              }),
+              visible.length === 0
+                ? create('p', { role: 'status', style: emptyStyle }, emptyMessage)
+                : create(
+                    'div',
+                    { style: optionsStyle },
+                    visible.map((option) =>
+                      create(checkboxAtom, {
+                        key: String(option.value),
+                        label: option.label,
+                        checked: selectedSet.has(option.value),
+                        disabled: option.disabled === true,
+                        onChange: () => toggle(option.value),
+                      }),
+                    ),
+                  ),
+              create(
+                'div',
+                { style: footerStyle },
+                create(
+                  'button',
+                  {
+                    type: 'button',
+                    disabled: values.length === 0,
+                    onClick: () => onChange([]),
+                    style: clearStyle,
+                  },
+                  clearLabel,
+                ),
+              ),
+            )
+          : null;
+
+        return create(
+          'div',
+          {
+            ref: rootRef,
+            style: multiFieldStyle,
+            'data-searchable-multi-select': true,
+          },
+          create('span', { style: searchLabelStyle }, label),
+          trigger,
+          panel,
+        );
+      }
+
+      return SearchableMultiSelect;
+    }
+
+    const SearchableSelect = createSearchableSelect({ React, Menu });
+    const SearchableMultiSelect = createSearchableMultiSelect({ React, Input, Checkbox });
+
+    const searchFieldStyle = { display: 'flex', flexDirection: 'column', gap: 4 };
+    const multiFieldStyle = { position: 'relative', display: 'flex', flexDirection: 'column', gap: 4 };
+    const searchLabelStyle = { fontSize: 12.5, color: 'var(--dsw-alias-label-secondary)' };
+    const selectTriggerStyle = {
+      minWidth: 160,
+      width: '100%',
+      minHeight: 32,
+      padding: '6px 10px',
+      textAlign: 'left',
+      color: 'var(--dsw-alias-label-primary)',
+      background: 'var(--dsw-alias-bg-layer-1)',
+      border: '1px solid var(--dsw-alias-border-l4)',
+      borderRadius: 'var(--dsw-radius-md)',
+      cursor: 'pointer',
+    };
+    const multiPanelStyle = {
+      position: 'absolute',
+      top: 'calc(100% + 4px)',
+      left: 0,
+      zIndex: 100,
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 6,
+      width: 'min(360px, calc(100vw - 24px))',
+      maxHeight: 320,
+      overflow: 'auto',
+      padding: 8,
+      background: 'var(--dsw-alias-bg-layer-3)',
+      border: '1px solid var(--dsw-alias-border-l2)',
+      borderRadius: 'var(--dsw-radius-md)',
+      boxShadow: 'var(--dsw-elevation-prominent)',
+    };
+    const optionsStyle = { display: 'flex', flexDirection: 'column', gap: 6, padding: '2px 0' };
+    const emptyStyle = { margin: 0, padding: '8px 2px', color: 'var(--dsw-alias-label-tertiary)', fontSize: 12.5 };
+    const footerStyle = { display: 'flex', justifyContent: 'flex-end', paddingTop: 2 };
+    const clearStyle = {
+      border: 0,
+      background: 'transparent',
+      color: 'var(--dsw-alias-state-business-primary)',
+      cursor: 'pointer',
+      fontSize: 12.5,
+    };
+
     const en = {
       summary: 'WhatsApp channel: routes, groups and limits',
+      summaryEnabled: 'enabled',
+      summaryDisabled: 'disabled',
+      summaryRoutes: '{count} route(s)',
+      summaryGroups: '{count} group(s)',
+      summaryLegacyGroup: 'legacy group set',
+      summaryNoGroup: 'no group',
       title: 'WhatsApp channel',
+      tabsLabel: 'Settings categories',
       tabChannel: 'Channel',
       tabPrivate: 'Direct chats',
       tabGroups: 'Groups',
@@ -226,11 +533,27 @@ window.__ModuleLoader__.load({
       ignore: 'ignore: stay silent',
       refuse: 'refuse: answer with the refusal line',
       ignoreStranger: 'ignore: stay silent',
+      selectPlaceholder: 'Select an option',
+      searchOptions: 'Search options',
+      noOptions: 'No matching options',
+      clearSearch: 'Clear search',
+      multiSelectPlaceholder: 'None selected',
+      clearSelection: 'Clear selection',
+      modelsSelected: '{count} selected',
+      defaultModelNone: 'DSH default',
+      modelsErrorDetail: 'Error detail: {detail}',
     };
 
-    const ptBR = {
+    const pt = {
       summary: 'Canal WhatsApp: rotas, grupos e limites',
+      summaryEnabled: 'ligado',
+      summaryDisabled: 'desligado',
+      summaryRoutes: '{count} rota(s)',
+      summaryGroups: '{count} grupo(s)',
+      summaryLegacyGroup: 'grupo legado definido',
+      summaryNoGroup: 'sem grupo',
       title: 'Canal WhatsApp',
+      tabsLabel: 'Secoes da configuracao',
       tabChannel: 'Canal',
       tabPrivate: 'Conversas diretas',
       tabGroups: 'Grupos',
@@ -320,11 +643,27 @@ window.__ModuleLoader__.load({
       ignore: 'ignore: fica calado',
       refuse: 'refuse: responde a linha de recusa',
       ignoreStranger: 'ignore: fica calado',
+      selectPlaceholder: 'Selecione uma opcao',
+      searchOptions: 'Buscar opcoes',
+      noOptions: 'Nenhuma opcao encontrada',
+      clearSearch: 'Limpar busca',
+      multiSelectPlaceholder: 'Nenhum selecionado',
+      clearSelection: 'Limpar selecao',
+      modelsSelected: '{count} selecionado(s)',
+      defaultModelNone: 'Padrao do DSH',
+      modelsErrorDetail: 'Detalhe do erro: {detail}',
     };
 
     const es = {
       summary: 'Canal de WhatsApp: rutas, grupos y límites',
+      summaryEnabled: 'activo',
+      summaryDisabled: 'desactivado',
+      summaryRoutes: '{count} ruta(s)',
+      summaryGroups: '{count} grupo(s)',
+      summaryLegacyGroup: 'grupo heredado definido',
+      summaryNoGroup: 'sin grupo',
       title: 'Canal de WhatsApp',
+      tabsLabel: 'Secciones de la configuración',
       tabChannel: 'Canal',
       tabPrivate: 'Chats directos',
       tabGroups: 'Grupos',
@@ -333,7 +672,7 @@ window.__ModuleLoader__.load({
       intro:
         'Cada número autorizado corre con su preset. Solo los remitentes listados para un grupo disparan un turno en él; cualquier otro es ignorado aunque mencione al bot. El cambio se aplica en hasta dos segundos, sin reiniciar.',
       enabled: 'Canal activo',
-      locale: 'Idioma de la página y de los mensajes por defecto',
+      locale: 'Idioma de las respuestas por defecto',
       localeEn: 'Inglés',
       localePt: 'Portugués (Brasil)',
       localeEs: 'Español',
@@ -414,6 +753,125 @@ window.__ModuleLoader__.load({
       ignore: 'ignore: queda en silencio',
       refuse: 'refuse: responde con la línea de rechazo',
       ignoreStranger: 'ignore: queda en silencio',
+      selectPlaceholder: 'Seleccione una opción',
+      searchOptions: 'Buscar opciones',
+      noOptions: 'No hay opciones coincidentes',
+      clearSearch: 'Limpiar búsqueda',
+      multiSelectPlaceholder: 'Ninguno seleccionado',
+      clearSelection: 'Limpiar selección',
+      modelsSelected: '{count} seleccionado(s)',
+      defaultModelNone: 'Predeterminado de DSH',
+      modelsErrorDetail: 'Detalle del error: {detail}',
+    };
+
+    const zh = {
+      summary: 'WhatsApp 频道：路由、群组与限制',
+      summaryEnabled: '已启用',
+      summaryDisabled: '已停用',
+      summaryRoutes: '{count} 条路由',
+      summaryGroups: '{count} 个群组',
+      summaryLegacyGroup: '已设置旧版群组',
+      summaryNoGroup: '无群组',
+      title: 'WhatsApp 频道',
+      tabsLabel: '设置分区',
+      tabChannel: '频道',
+      tabPrivate: '私聊',
+      tabGroups: '群组',
+      tabMessages: '消息',
+      tabLimits: '群组限制',
+      intro:
+        '每个授权号码都运行自己的预设。只有为群组列出的发送者才能触发群组回合；其他人即使提及机器人也会被忽略。更改在两秒内生效，无需重启。',
+      enabled: '启用频道',
+      locale: '默认回复的语言',
+      localeEn: '英语',
+      localePt: '葡萄牙语（巴西）',
+      localeEs: '西班牙语',
+      pairing: '配对重置（开启以配对，完成后关闭）',
+      pairingPhone: '关联账户的自身号码（E.164 数字，用于配对码）',
+      authDir: '凭据目录',
+      workspace: '聊天会话的工作目录',
+      sessionGroup: '聊天会话所属的工作区标签页（绝对路径，留空则使用工作目录）',
+      varsLabel: '变量',
+      routes: '路由，每行一个：jid=preset',
+      routesHint: 'E.164 格式的电话号码或完整 JID，后面是该用户的预设。',
+      defaultPreset: '未列出但允许的 JID 使用的备用预设（留空则拒绝）',
+      notifyRoute: '接收会话在 WhatsApp 上提问的路由（留空则关闭该工具）',
+      askTimeout: '问题转到界面前聊天等待的分钟数',
+      bridgeReply: 'Web 会话在该聊天中提问后，聊天收到的内容',
+      bridgeReplySummary: '仅回合摘要',
+      bridgeReplyFull: '完整回复',
+      summaryMaxChars: '发送到聊天的摘要最大长度（字符数）',
+      groupJid: '授权的群组 JID（旧版单群组）',
+      groupPreset: '该群组的预设（旧版）',
+      groupMode: '群组模式（旧版）',
+      groups: '授权群组，每行一个：groupJid=preset|mode[|sender,sender]',
+      groupsHint: '模式为 mention、react、always 或 off。发送者留空则使用路由。',
+      adoptGroups: '允许接管界面已持有会话的群组，每行一个 JID（留空则不接管）',
+      groupSenders: '群组发送者，每行一个 JID（留空则使用所有路由）',
+      foreign: '其他群组',
+      context: '作为上下文注入的群组消息',
+      media: '处理群组中的图片',
+      maxTurns: '每个聊天每小时的回合数',
+      quietFrom: '静默开始',
+      quietTo: '静默结束',
+      quietMentions: '提及可打破静默',
+      keywords: '回应过滤关键词，用逗号分隔',
+      strangers: '未知号码',
+      limitsHint: '每小时上限、静默窗口和回应过滤适用于群组。',
+      messageRefusal: '发送给未授权号码的文本',
+      messagePaused: '频道暂停时发送的文本',
+      messageHelp: '/help 返回的文本',
+      messagePing: '/ping 返回的文本',
+      messageResumed: '/resume 返回的文本',
+      messageSessionReset: '存在会话时 /new 返回的文本',
+      messageSessionNone: '没有会话时 /new 返回的文本',
+      messageUnknownCommand: '未知命令返回的文本',
+      messageSendUsage: '/send 未带路径时返回的文本',
+      messageSendFailed: '文件无法发送时返回的文本',
+      messageModelList: '/model 不带参数时返回的文本',
+      messageModelChanged: '/model 切换聊天模型时返回的文本',
+      messageModelError: '/model 拒绝时返回的文本',
+      messageTurnFailed: '回合无法开始时发送的文本',
+      messageSessionList: '/sessions 返回的文本',
+      messageSessionChanged: '/set-session 切换会话时返回的文本',
+      messageSessionUnknown: '/set-session 找不到会话时返回的文本',
+      messageTurnSummary: '承载 Web 会话所询问回合摘要的消息',
+      messagesHint: '每个字段都接受下面列出的变量，写作 %name%。',
+      varsTitle: '可用变量',
+      varsHint: '在任何回复中写作 %name%。不存在的名称会原样保留，因此拼写错误会在聊天中显示出来。',
+      modelsTitle: '允许的模型',
+      modelsLoading: '正在从主机读取模型目录...',
+      modelsUnavailable: '模型目录不可用；请手动输入 id。',
+      modelsAllAllowed: '不勾选任何项表示允许所有模型。',
+      modelsSomeAllowed: '只有勾选的模型可以使用，/model 会列出它们。',
+      defaultModel: '聊天默认运行的模型（provider/model，留空则使用 DSH 默认值）',
+      allowedModels: '网关可使用的模型，每行一个 provider/model',
+      save: '保存',
+      saving: '正在保存...',
+      saved: '已保存',
+      refused: '主机拒绝了更改',
+      failed: '无法保存',
+      dirty: '有未保存的更改',
+      clear: '清空该群组',
+      readOnly: '此条目无法在此编辑。',
+      unavailable: '配置尚不可用。',
+      modeMention: 'mention：仅在点名时回复',
+      modeReact: 'react：过滤匹配时回应',
+      modeAlways: 'always：回复所有授权发送者',
+      modeOff: 'off：静默',
+      leave: 'leave：退出群组',
+      ignore: 'ignore：保持静默',
+      refuse: 'refuse：回复拒绝文本',
+      ignoreStranger: 'ignore：保持静默',
+      selectPlaceholder: '选择一个选项',
+      searchOptions: '搜索选项',
+      noOptions: '没有匹配的选项',
+      clearSearch: '清除搜索',
+      multiSelectPlaceholder: '未选择',
+      clearSelection: '清除选择',
+      modelsSelected: '已选择 {count} 个',
+      defaultModelNone: 'DSH 默认',
+      modelsErrorDetail: '错误详情：{detail}',
     };
 
     /** Tabs of the page, in order. Each field names the tab it belongs to. */
@@ -478,50 +936,28 @@ window.__ModuleLoader__.load({
     const styles = {
       page: { display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '720px' },
       row: { display: 'flex', flexDirection: 'column', gap: '5px' },
-      inline: { display: 'flex', alignItems: 'center', gap: '8px' },
-      label: { fontSize: '13px', fontWeight: 500 },
-      hint: { fontSize: '12px', opacity: 0.65 },
-      input: { width: '100%', font: 'inherit', padding: '6px 8px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
-      area: { width: '100%', minHeight: '74px', font: 'inherit', fontFamily: 'monospace', padding: '6px 8px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
-      select: { font: 'inherit', padding: '5px 6px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit' },
+      label: { fontSize: '13px', fontWeight: 500, color: 'var(--dsw-alias-label-primary)' },
+      hint: { fontSize: '12px', color: 'var(--dsw-alias-label-tertiary)' },
+      area: {
+        width: '100%',
+        boxSizing: 'border-box',
+        minHeight: '74px',
+        font: 'inherit',
+        fontFamily: 'var(--ds-font-family-code, monospace)',
+        padding: '6px 8px',
+        borderRadius: 'var(--dsw-radius-md)',
+        border: '1px solid var(--dsw-alias-border-l4)',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        color: 'var(--dsw-alias-label-primary)',
+      },
       footer: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '4px' },
-      button: { font: 'inherit', padding: '6px 12px', borderRadius: '6px', border: '0.5px solid var(--dsw-alias-border-l2)', background: 'transparent', color: 'inherit', cursor: 'pointer' },
-      status: { fontSize: '12px', opacity: 0.75 },
-      note: { fontSize: '13px', opacity: 0.7 },
-      // Tabs are plain divs on purpose. The host page ships its own `button`
-      // styles that survive an inline reset, which made every tab render as a
-      // bordered button; a div has no native chrome to fight.
-      tabs: { display: 'flex', flexWrap: 'wrap', gap: '4px', paddingBottom: '2px' },
+      status: { fontSize: '12px', color: 'var(--dsw-alias-label-tertiary)' },
+      note: { fontSize: '13px', color: 'var(--dsw-alias-label-secondary)' },
       panel: { display: 'flex', flexDirection: 'column', gap: '14px', paddingTop: '6px' },
-      checklist: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto', paddingRight: '4px' },
       varsList: { display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '2px' },
       varsRow: { display: 'flex', gap: '8px', alignItems: 'baseline', flexWrap: 'wrap' },
-      varsName: { fontFamily: 'monospace', fontSize: '12px' },
-      varsDoc: { fontSize: '12px', opacity: 0.7 },
-      tab: {
-        font: 'inherit',
-        fontSize: '13px',
-        lineHeight: '20px',
-        padding: '6px 11px',
-        border: 'none',
-        borderRadius: '6px',
-        background: 'transparent',
-        boxShadow: 'none',
-        outline: 'none',
-        appearance: 'none',
-        color: 'var(--dsw-alias-label-tertiary)',
-        cursor: 'pointer',
-        userSelect: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        gap: '6px',
-      },
-      tabActive: {
-        color: 'var(--dsw-alias-label-primary)',
-        background: 'var(--dsw-alias-bg-l2, rgba(127, 127, 127, 0.16))',
-        fontWeight: 600,
-      },
-      tabDot: { width: '6px', height: '6px', borderRadius: '50%', background: 'var(--dsw-alias-state-business-primary, currentColor)', display: 'inline-block' },
+      varsName: { fontFamily: 'var(--ds-font-family-code, monospace)', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)' },
+      varsDoc: { fontSize: '12px', color: 'var(--dsw-alias-label-tertiary)' },
     };
 
     /** Read the form draft from the settings snapshot. */
@@ -559,8 +995,57 @@ window.__ModuleLoader__.load({
       return ops;
     }
 
+    /**
+     * Turn the stored `allowedModelsText` into a deduplicated list, preserving
+     * the order the operator wrote.
+     */
+    function parseAllowedModels(text) {
+      const seen = new Set();
+      const list = [];
+      for (const raw of String(text ?? '').split('\n')) {
+        const id = raw.trim();
+        if (id.length === 0 || seen.has(id)) continue;
+        seen.add(id);
+        list.push(id);
+      }
+      return list;
+    }
+
+    /** Flatten the catalog route answer into unique `provider/model` ids. */
+    function catalogModelIds(catalog) {
+      const seen = new Set();
+      const ids = [];
+      for (const entry of Array.isArray(catalog) ? catalog : []) {
+        if (!entry || !entry.provider || !Array.isArray(entry.models)) continue;
+        for (const model of entry.models) {
+          const id = `${entry.provider}/${model}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          ids.push(id);
+        }
+      }
+      return ids;
+    }
+
+    /**
+     * Options of the model multi-select: the live catalog first, then stored
+     * ids that are no longer in the catalog, so an existing allow list survives
+     * a catalog change and can still be removed by hand.
+     */
+    function modelOptions(catalogIds, stored) {
+      const seen = new Set();
+      const options = [];
+      for (const id of [...(catalogIds || []), ...(stored || [])]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        options.push({ value: id, label: id });
+      }
+      return options;
+    }
+
     /** Summary line shown on the plugin card before it is opened. */
-    function summaryOf(props) {
+    function summaryOf(props, t) {
+      const translate = typeof t === 'function' ? t : props && props.t;
       const value = (props.form && props.form.state && props.form.state.value) || {};
       const routes = String(value.routesText || '')
         .split('\n')
@@ -570,9 +1055,142 @@ window.__ModuleLoader__.load({
         .split('\n')
         .map((line) => line.trim())
         .filter((line) => line.length > 0 && !line.startsWith('#')).length;
-      const group = groups > 0 ? `${groups} group(s)` : value.groupJid ? 'legacy group set' : 'no group';
-      const state = value.enabled === true ? 'enabled' : 'disabled';
-      return `${state}, ${routes} route(s), ${group}`;
+      const group =
+        groups > 0
+          ? formatText(translate, 'summaryGroups', { count: groups })
+          : value.groupJid
+            ? formatText(translate, 'summaryLegacyGroup')
+            : formatText(translate, 'summaryNoGroup');
+      const state = formatText(translate, value.enabled === true ? 'summaryEnabled' : 'summaryDisabled');
+      return `${state}, ${formatText(translate, 'summaryRoutes', { count: routes })}, ${group}`;
+    }
+
+    /**
+     * Model policy for the channel: the default a chat runs and the list the
+     * gateway may use. The catalog comes from the host through this bundle's
+     * own JSON route, because the browser cannot read the llm service.
+     *
+     * This is a real component outside the page: its state belongs to the
+     * Channel tab mount, and it receives the parent draft and setters so the
+     * unsaved edits live in one place.
+     */
+    function ModelsBlock(props) {
+      const { draft, setDraft, setStatus, editable, tr, control } = props;
+      const [catalog, setCatalog] = React.useState(null);
+      const [loadError, setLoadError] = React.useState('');
+      React.useEffect(() => {
+        if (typeof fetch !== 'function' || typeof window === 'undefined') return undefined;
+        let alive = true;
+        fetch('/kara-chat-gateway/models', { headers: { accept: 'application/json' } })
+          .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+          .then((data) => {
+            if (alive) setCatalog(Array.isArray(data?.providers) ? data.providers : []);
+          })
+          .catch((error) => {
+            if (alive) setLoadError(error instanceof Error ? error.message : String(error));
+          });
+        return () => {
+          alive = false;
+        };
+      }, []);
+
+      const defaultField = FIELDS.find((field) => field.key === 'defaultModel');
+      const allowedField = FIELDS.find((field) => field.key === 'allowedModelsText');
+      const allowed = parseAllowedModels(draft.allowedModelsText);
+      const catalogIds = catalog === null ? [] : catalogModelIds(catalog);
+
+      if (loadError) {
+        const detail = formatText(tr, 'modelsErrorDetail', { detail: loadError });
+        return h(
+          'div',
+          { style: styles.row },
+          h('span', { style: styles.note }, `${formatText(tr, 'modelsUnavailable')} ${detail}`),
+          control(defaultField),
+          control(allowedField),
+        );
+      }
+      if (catalog === null) return h('p', { style: styles.note }, formatText(tr, 'modelsLoading'));
+      if (catalogIds.length === 0) {
+        return h(
+          'div',
+          { style: styles.row },
+          h('span', { style: styles.note }, formatText(tr, 'modelsUnavailable')),
+          control(defaultField),
+          control(allowedField),
+        );
+      }
+
+      const storedDefault = String(draft.defaultModel ?? '').trim();
+      const defaultOptions = [{ value: '', label: formatText(tr, 'defaultModelNone') }];
+      for (const id of catalogIds) defaultOptions.push({ value: id, label: id });
+      if (storedDefault !== '' && !catalogIds.includes(storedDefault)) {
+        defaultOptions.push({ value: storedDefault, label: storedDefault });
+      }
+
+      function setAllowed(next) {
+        setDraft((current) => ({ ...current, allowedModelsText: next.join('\n') }));
+        setStatus('idle');
+      }
+      function setDefault(next) {
+        setDraft((current) => ({ ...current, defaultModel: next }));
+        setStatus('idle');
+      }
+
+      return h(
+        'div',
+        { style: styles.row },
+        h(SearchableMultiSelect, {
+          label: formatText(tr, 'modelsTitle'),
+          values: allowed,
+          options: modelOptions(catalogIds, allowed),
+          onChange: setAllowed,
+          summary: (selectedOptions) => formatText(tr, 'modelsSelected', { count: selectedOptions.length }),
+          placeholder: formatText(tr, 'multiSelectPlaceholder'),
+          searchLabel: formatText(tr, 'searchOptions'),
+          emptyMessage: formatText(tr, 'noOptions'),
+          clearLabel: formatText(tr, 'clearSelection'),
+          disabled: !editable,
+        }),
+        h('span', { style: styles.note }, formatText(tr, allowed.length === 0 ? 'modelsAllAllowed' : 'modelsSomeAllowed')),
+        h(SearchableSelect, {
+          label: formatText(tr, 'defaultModel'),
+          value: storedDefault,
+          options: defaultOptions,
+          onChange: setDefault,
+          placeholder: formatText(tr, 'selectPlaceholder'),
+          searchLabel: formatText(tr, 'searchOptions'),
+          emptyMessage: formatText(tr, 'noOptions'),
+          clearLabel: formatText(tr, 'clearSearch'),
+          disabled: !editable,
+        }),
+      );
+    }
+
+    /**
+     * Documentation block for the Messages tab: every placeholder the replies
+     * accept, in one list. It reads the channel content locale (`en`, `pt-BR`,
+     * `es`) rather than the host UI locale.
+     */
+    function VariablesPanel({ tr: panelTr, locale: panelLocale }) {
+      const lang = LOCALE_IDS.includes(panelLocale) ? panelLocale : 'pt-BR';
+      return h(
+        'div',
+        { style: styles.row },
+        h('span', { style: styles.label }, formatText(panelTr, 'varsTitle')),
+        h('span', { style: styles.note }, formatText(panelTr, 'varsHint')),
+        h(
+          'div',
+          { style: styles.varsList },
+          ...VARIABLES.map((entry) =>
+            h(
+              'span',
+              { key: entry.name, style: styles.varsRow },
+              h('code', { style: styles.varsName }, `%${entry.name}%`),
+              h('span', { style: styles.varsDoc }, entry[lang] ?? entry.en),
+            ),
+          ),
+        ),
+      );
     }
 
     function RowConfigPage(props) {
@@ -581,24 +1199,32 @@ window.__ModuleLoader__.load({
       const revision = state && state.revision;
       const [draft, setDraft] = React.useState(() => readDraft(state));
       const [status, setStatus] = React.useState('idle');
+      const [activeTab, setActiveTab] = React.useState('channel');
 
       React.useEffect(() => {
         setDraft(readDraft(state));
         setStatus('idle');
       }, [revision]);
 
-      if (view === 'summary') return h('span', null, `${t('summary')}: ${summaryOf(props)}`);
+      if (view === 'summary') return h('span', null, `${t('summary')}: ${summaryOf(props, t)}`);
       if (form === undefined) return h('p', { style: styles.note }, t('unavailable'));
 
+      // The page labels follow the DSH interface language. The `locale` field
+      // governs the canned replies only, so a Portuguese interface can drive an
+      // English channel and the other way round.
+      const tr = t;
       const editable = state && state.writable === true && status !== 'saving';
       const pending = changes(draft, state).length;
 
+      function setField(key, next) {
+        setDraft((current) => ({ ...current, [key]: next }));
+        setStatus('idle');
+      }
+
       function update(key) {
         return (event) => {
-          const target = event.target;
-          const value = target.type === 'checkbox' ? target.checked : target.value;
-          setDraft((current) => ({ ...current, [key]: value }));
-          setStatus('idle');
+          const target = event && event.target ? event.target : {};
+          setField(key, target.value);
         };
       }
 
@@ -620,46 +1246,62 @@ window.__ModuleLoader__.load({
         const shown =
           field.message && isDefaultText(field.message, value) ? defaultText(field.message, draft.locale || 'en') : value;
         if (field.kind === 'boolean') {
+          const label = formatText(tr, field.label);
           return h(
-            'span',
-            { style: styles.inline },
-            h('input', { id, type: 'checkbox', checked: value === true, disabled: !editable, onChange: update(field.key) }),
-            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
+            'div',
+            { key: field.key, style: styles.row },
+            h('span', { style: styles.label }, label),
+            h(Switch, {
+              checked: value === true,
+              onChange: (next) => setField(field.key, next),
+              label,
+              disabled: !editable,
+              title: label,
+            }),
           );
         }
         if (field.kind === 'select') {
+          const label = formatText(tr, field.label);
+          const options = field.options.map((option, index) => ({
+            value: option,
+            label: formatText(tr, field.optionLabels[index]),
+          }));
           return h(
             'div',
-            { style: styles.row },
-            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
-            h(
-              'select',
-              { id, style: styles.select, value: value, disabled: !editable, onChange: update(field.key) },
-              field.options.map((option, index) => h('option', { key: option, value: option }, tr(field.optionLabels[index]))),
-            ),
+            { key: field.key, style: styles.row },
+            h(SearchableSelect, {
+              label,
+              value,
+              options,
+              onChange: (next) => setField(field.key, next),
+              placeholder: formatText(tr, 'selectPlaceholder'),
+              searchLabel: formatText(tr, 'searchOptions'),
+              emptyMessage: formatText(tr, 'noOptions'),
+              clearLabel: formatText(tr, 'clearSearch'),
+              disabled: !editable,
+            }),
           );
         }
         if (field.kind === 'area') {
           return h(
             'div',
-            { style: styles.row },
-            h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
+            { key: field.key, style: styles.row },
+            h('label', { htmlFor: id, style: styles.label }, formatText(tr, field.label)),
             h('textarea', { id, style: styles.area, value: shown, disabled: !editable, onChange: update(field.key), spellCheck: false }),
-            field.hint ? h('span', { style: styles.hint }, tr(field.hint)) : null,
-            field.vars ? h('span', { style: styles.hint }, `${tr('varsLabel')}: ${field.vars}`) : null,
+            field.hint ? h('span', { style: styles.hint }, formatText(tr, field.hint)) : null,
+            field.vars ? h('span', { style: styles.hint }, `${formatText(tr, 'varsLabel')}: ${field.vars}`) : null,
           );
         }
         return h(
           'div',
-          { style: styles.row },
-          h('label', { htmlFor: id, style: styles.label }, tr(field.label)),
-          h('input', {
+          { key: field.key, style: styles.row },
+          h('label', { htmlFor: id, style: styles.label }, formatText(tr, field.label)),
+          h(Input, {
             id,
-            style: styles.input,
             type: field.kind === 'number' ? 'number' : 'text',
             min: field.min,
             max: field.max,
-            value: value,
+            value,
             disabled: !editable,
             onChange: update(field.key),
             spellCheck: false,
@@ -667,195 +1309,67 @@ window.__ModuleLoader__.load({
         );
       }
 
-      /**
-       * Model policy for the channel: the default a chat runs and the list the
-       * gateway may use. The catalog comes from the host through this bundle's
-       * own JSON route, because the browser cannot read the llm service.
-       *
-       * This must be a real component, not a helper called during the page
-       * render: its `useState`/`useEffect` belong to the tab that mounts it, and
-       * calling it as a plain function changed the hook count when the tab
-       * changed, which blanked the whole page.
-       */
-      function ModelsBlock(props) {
-        // Names mirror the page helpers the block uses; the props carry the
-        // parent's values and setters for this render.
-        const { draft, setDraft, setStatus, editable, tr, control } = props;
-        const [catalog, setCatalog] = React.useState(null);
-        const [loadError, setLoadError] = React.useState('');
-        React.useEffect(() => {
-          if (typeof fetch !== 'function' || typeof window === 'undefined') return undefined;
-          let alive = true;
-          fetch('/kara-chat-gateway/models', { headers: { accept: 'application/json' } })
-            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-            .then((data) => {
-              if (alive) setCatalog(Array.isArray(data?.providers) ? data.providers : []);
-            })
-            .catch((error) => {
-              if (alive) setLoadError(error instanceof Error ? error.message : String(error));
-            });
-          return () => {
-            alive = false;
-          };
-        }, []);
-
-        const defaultField = FIELDS.find((field) => field.key === 'defaultModel');
-        const allowedField = FIELDS.find((field) => field.key === 'allowedModelsText');
-        const allowed = String(draft.allowedModelsText || '')
-          .split('\n')
-          .map((line) => line.trim())
-          .filter((line) => line.length > 0);
-
-        if (loadError) {
-          return h(
-            'div',
-            { style: styles.row },
-            h('span', { style: styles.note }, `${tr('modelsUnavailable')} (${loadError})`),
-            control(defaultField),
-            control(allowedField),
-          );
-        }
-        if (catalog === null) return h('p', { style: styles.note }, tr('modelsLoading'));
-
-        const groups = catalog.filter((entry) => entry.models.length > 0);
-        const ids = groups.flatMap((entry) => entry.models.map((model) => `${entry.provider}/${model}`));
-        if (ids.length === 0) {
-          return h(
-            'div',
-            { style: styles.row },
-            h('span', { style: styles.note }, tr('modelsUnavailable')),
-            control(defaultField),
-            control(allowedField),
-          );
-        }
-
-        const toggle = (id) => (event) => {
-          const next = event.target.checked ? [...allowed.filter((entry) => entry !== id), id] : allowed.filter((entry) => entry !== id);
-          setDraft((current) => ({ ...current, allowedModelsText: next.join('\n') }));
-          setStatus('idle');
-        };
-
-        return h(
-          'div',
-          { style: styles.row },
-          h('span', { style: styles.label }, tr('modelsTitle')),
-          h(
-            'span',
-            { style: styles.note },
-            allowed.length === 0 ? tr('modelsAllAllowed') : tr('modelsSomeAllowed'),
-          ),
-          h(
-            'div',
-            { style: styles.checklist },
-            ...groups.flatMap((entry) =>
-              entry.models.map((model) => {
-                const id = `${entry.provider}/${model}`;
-                return h(
-                  'span',
-                  { key: id, style: styles.inline },
-                  h('input', {
-                    id: `model-${id}`,
-                    type: 'checkbox',
-                    checked: allowed.includes(id),
-                    disabled: !editable,
-                    onChange: toggle(id),
-                  }),
-                  h('label', { htmlFor: `model-${id}`, style: styles.label }, id),
-                );
-              }),
-            ),
-          ),
-          control(defaultField),
-        );
-      }
-
-      /**
-       * Documentation block for the Messages tab: every placeholder the replies
-       * accept, in one list. No hooks here on purpose, so mounting it with the
-       * tab cannot disturb the page render order.
-       */
-      function VariablesPanel({ tr: panelTr, locale: panelLocale }) {
-        const lang = LOCALE_IDS.includes(panelLocale) ? panelLocale : 'pt-BR';
-        return h(
-          'div',
-          { style: styles.row },
-          h('span', { style: styles.label }, panelTr('varsTitle')),
-          h('span', { style: styles.note }, panelTr('varsHint')),
-          h(
-            'div',
-            { style: styles.varsList },
-            ...VARIABLES.map((entry) =>
-              h(
-                'span',
-                { key: entry.name, style: styles.varsRow },
-                h('code', { style: styles.varsName }, `%${entry.name}%`),
-                h('span', { style: styles.varsDoc }, entry[lang] ?? entry.en),
-              ),
-            ),
-          ),
-        );
-      }
-
-      const [activeTab, setActiveTab] = React.useState('channel');
-      // The page labels follow the DSH interface language. The `locale` field
-      // governs the canned replies only, so a Portuguese interface can drive an
-      // English channel and the other way round.
-      const tr = t;
       const visibleFields = FIELDS.filter((field) => field.tab === activeTab && field.hidden !== true);
-      const tabsWithChanges = TABS.filter((tab) => changes(draft, state).some((op) => (FIELDS.find((field) => field.key === op.path[0]) || {}).tab === tab.id));
+      const tabItems = TABS.map((tab) => ({
+        value: tab.id,
+        label: formatText(tr, tab.label),
+        id: `chat-gateway-tab-${tab.id}`,
+        panelId: `chat-gateway-panel-${tab.id}`,
+      }));
+      const panelId = `chat-gateway-panel-${activeTab}`;
+      const tabId = `chat-gateway-tab-${activeTab}`;
+      const panelChildren = visibleFields.map(control);
+      if (activeTab === 'channel') {
+        panelChildren.push(h(ModelsBlock, { key: 'models', draft, setDraft, setStatus, editable, tr, control }));
+      }
+      if (activeTab === 'messages') {
+        panelChildren.push(h(VariablesPanel, { key: 'variables', tr, locale: draft.locale }));
+      }
+      if (activeTab === 'limits') {
+        panelChildren.push(h('p', { key: 'limits-hint', style: styles.note }, formatText(tr, 'limitsHint')));
+      }
 
       return h(
         'div',
         { style: styles.page },
-        h('h3', { style: { margin: 0, fontSize: '16px' } }, tr('title')),
-        h('p', { style: styles.note }, tr('intro')),
-        state && state.writable !== true ? h('p', { style: styles.note }, tr('readOnly')) : null,
+        h('h3', { style: { margin: 0, fontSize: '16px' } }, formatText(tr, 'title')),
+        h('p', { style: styles.note }, formatText(tr, 'intro')),
+        state && state.writable !== true ? h('p', { style: styles.note }, formatText(tr, 'readOnly')) : null,
+        h(SegmentedTabs, {
+          items: tabItems,
+          value: activeTab,
+          onChange: setActiveTab,
+          label: formatText(tr, 'tabsLabel'),
+        }),
         h(
           'div',
-          { style: styles.tabs, role: 'tablist' },
-          ...TABS.map((tab) =>
-            h(
-              'div',
-              {
-                key: tab.id,
-                role: 'tab',
-                tabIndex: tab.id === activeTab ? 0 : -1,
-                'aria-selected': tab.id === activeTab,
-                style: { ...styles.tab, ...(tab.id === activeTab ? styles.tabActive : {}) },
-                onClick: () => setActiveTab(tab.id),
-                onKeyDown: (event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    setActiveTab(tab.id);
-                  }
-                },
-              },
-              tr(tab.label),
-              tabsWithChanges.some((changed) => changed.id === tab.id) ? h('span', { style: styles.tabDot }) : null,
-            ),
-          ),
+          {
+            style: styles.panel,
+            role: 'tabpanel',
+            id: panelId,
+            'aria-labelledby': tabId,
+          },
+          ...panelChildren,
         ),
-        h('div', { style: styles.panel, role: 'tabpanel' }, ...visibleFields.map(control)),
-        activeTab === 'channel'
-          ? h(ModelsBlock, { draft, setDraft, setStatus, editable, tr, control })
-          : null,
-        activeTab === 'messages' ? h(VariablesPanel, { tr, locale: draft.locale }) : null,
-        activeTab === 'limits' ? h('p', { style: styles.note }, tr('limitsHint')) : null,
         h(
           'div',
           { style: styles.footer },
-          h('button', { type: 'button', style: styles.button, disabled: !editable || pending === 0, onClick: save }, status === 'saving' ? tr('saving') : tr('save')),
+          h(
+            Button,
+            { type: 'button', variant: 'primary', disabled: !editable || pending === 0, onClick: save },
+            status === 'saving' ? formatText(tr, 'saving') : formatText(tr, 'save'),
+          ),
           h(
             'span',
             { style: styles.status },
             status === 'saved'
-              ? tr('saved')
+              ? formatText(tr, 'saved')
               : status === 'refused'
-                ? tr('refused')
+                ? formatText(tr, 'refused')
                 : status === 'failed'
-                  ? tr('failed')
+                  ? formatText(tr, 'failed')
                   : pending > 0
-                    ? tr('dirty')
+                    ? formatText(tr, 'dirty')
                     : '',
           ),
         ),
@@ -865,7 +1379,7 @@ window.__ModuleLoader__.load({
     /** Mount the page while the Plugins slot exists. */
     function apply(ctx) {
       const t = ctx.locale.bind(NS);
-      ctx.effect(() => ctx.locale.register(NS, { en, 'pt-BR': ptBR, es }), 'kara-chat-gateway: dictionaries');
+      ctx.effect(() => ctx.locale.register(NS, { en, pt, es, zh }), 'kara-chat-gateway: dictionaries');
       ctx.slots.inject('plugins.row.config', () =>
         ctx.slots.register({ name: 'plugins.row.config', key: ROW_KEY, locale: NS }, RowConfigPage),
       );
@@ -875,7 +1389,24 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale'],
       apply,
       messageDefaults: MESSAGE_DEFAULTS,
-      helpers: { isDefaultText, defaultText, LOCALE_IDS, fields: FIELDS, variables: VARIABLES },
+      helpers: {
+        isDefaultText,
+        defaultText,
+        LOCALE_IDS,
+        fields: FIELDS,
+        variables: VARIABLES,
+        dictionaries: { en, pt, es, zh },
+        tabs: TABS,
+        SearchableSelect,
+        SearchableMultiSelect,
+        ModelsBlock,
+        VariablesPanel,
+        filterOptions,
+        parseAllowedModels,
+        catalogModelIds,
+        modelOptions,
+        summaryOf,
+      },
     };
   },
 });
