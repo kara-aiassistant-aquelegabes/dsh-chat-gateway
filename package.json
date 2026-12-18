@@ -1,40 +1,44 @@
 {
   "name": "@kara/dsh-chat-gateway",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "In-process WhatsApp channel for DeepSeek Harness: a preset per authorized chat, several groups with their own policy, reuse of a session the interface already holds, a whatsapp_ask tool any session can call to reach the operator (the phone then receives the closing sentence of the turn inside an editable wrapper, never the whole reply, and the result says whether the phone or the interface card answered), a /sessions and /set-session pair to bind a chat to any session of the workspace, model allow list and /model, localized reply templates, and one socket inside dsh web, all configured from the Plugins page.",
   "type": "module",
-  "main": "./src/index.js",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
-    ".": "./src/index.js",
-    "./client": "./client.js",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "src",
-    "client.js",
-    "locale",
+    "dist",
+    "config.json",
     "cordis.patch.yml",
+    "locale/*.json",
     "README.md",
     "CHANGELOG.md",
     "UPSTREAM.md",
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24"
   },
   "scripts": {
-    "test": "node --test"
+    "build": "tsc -p tsconfig.build.json && node scripts/build-client.mjs",
+    "typecheck": "tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "pretest": "npm run build",
+    "test": "npm run typecheck && node --test test/*.test.ts"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4 || ~4.0.5",
-    "@deepseek-ai/dsh-agent": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/dsh-llm": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/dsh-session": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/dsh-settings": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/dsh-tools": ">=0.3.0-0 <0.4.0",
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/dsh-agent": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-session": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/schemastery": "*"
   },
   "dependencies": {
     "@whiskeysockets/baileys": "^7.2.1",
@@ -61,6 +65,14 @@
     "chat-gateway"
   ],
   "devDependencies": {
-    "@deepseek-ai/schemastery": "^3.19.0"
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "3.20.0",
+    "@types/node": "24.9.2",
+    "@types/react": "19.3.4",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
   }
 }
