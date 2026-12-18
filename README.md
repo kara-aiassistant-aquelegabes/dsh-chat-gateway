@@ -21,7 +21,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 ## Requirements
 
 - DSH on the 0.3 line (`>=0.3.0-0 <0.4.0`)
-- Node.js 20 or newer
+- Node.js 24 or newer
 - A WhatsApp account you are willing to link as a device. Use a secondary
   number: this is an unofficial client, WhatsApp's terms forbid it, and a ban
   would take the number with it.
@@ -30,7 +30,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.6.0
+pnpm add github:<owner>/dsh-chat-gateway#v0.7.0
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
@@ -38,11 +38,17 @@ Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
 `cordis.patch.yml`, which inserts the plugin row with the channel disabled, and
 the client half that renders the configuration page.
 
+Upgrading from 0.6.0 or earlier requires a restart: 0.7.0 moved the package
+entry to `dist/index.js` and the browser bundle to `dist/client.js`, and a
+running host keeps the entry path it resolved at boot.
+
 ## Configuration page
 
 **Settings → Plugins → kara-chat-gateway** opens a page of this plugin, split into
-five tabs. Every field is volatile, so a save applies within two seconds and no
-restart is needed.
+six tabs. Every field on the page is volatile, so a save applies within two
+seconds and no restart is needed. Legacy fields the page does not edit
+(`routes`, `groupJid`, `groupPreset`, `groupMode`, `groupSenders`) stay in the
+config schema and take effect on the next plugin mount.
 
 The page follows the DSH interface language and ships UI dictionaries in English
 (`en`), Portuguese (`pt`), Spanish (`es`) and Simplified Chinese (`zh`); a
@@ -54,11 +60,12 @@ native input and the save action uses the native button.
 
 | Tab | What it holds |
 |---|---|
-| Channel | `enabled`, `locale`, pairing, `authDir`, `workspace`, `sessionGroup`, the model catalog |
+| Channel | `locale`, pairing (`pairingReset`, `pairingPhone`), `authDir`, `workspace`, `sessionGroup`, `sessionTitleZone`, the model catalog |
 | Direct chats | `routesText`, `defaultDmPreset`, `notifyRoute`, `askTimeoutMinutes`, `bridgeReply`, `summaryMaxChars`, `strangers` |
-| Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context and images |
+| Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context |
 | Messages | the eighteen canned replies, and the list of variables they accept |
 | Group limits | hourly cap, silence window, react filter |
+| Options | the independent switches `enabled` and `mediaInGroups`, under the Channel and Groups headings |
 
 | Field | Meaning |
 |---|---|
@@ -514,11 +521,25 @@ directory like a password.
 ## Development
 
 ```sh
-npm ci --ignore-scripts --legacy-peer-deps
+npm ci
+npm run build
 npm test
 ```
 
-The suite has 193 cases and covers routing, identity matching, group policy,
+Hand-written source is TypeScript only: the host under `src/`, the browser
+client under `src/client/`. `npm run build` compiles the host with `tsc` and
+bundles the client into `dist/client.js`; `dist/` is committed because a
+profile pin installs the GitHub tag without running build scripts. Run the
+build after every source edit and commit the updated `dist/`.
+
+`src/config.ts` is the user-managed configuration schema; `config.json` holds
+only immutable constants that users do not manage at runtime and is read
+through the single typed loader `src/config-loader.ts`. The reply defaults
+live in `src/shared/message-defaults.ts`, shared by the host and the bundled
+client. The tests run under Node 24 type stripping and import the built
+modules from `dist/`.
+
+The suite has 220 cases and covers routing, identity matching, group policy,
 session ids and rotation, adoption of a live agent, question rendering and parsing,
 the expiry hand-off to the interface, model resolution, text shaping and section
 splitting, state and the channel lifecycle with no socket and no DSH process, plus
@@ -526,9 +547,8 @@ the settings page contract: dictionary keys and placeholders across `en`, `pt`,
 `es` and `zh`, locale metadata files, tab and tabpanel semantics, searchable
 selects and multi-select, native switches, localized summary and the absence of
 raw selects and boolean checkboxes. The integration cases drive the real bridge
-and runtime through fake agents; they import the `@deepseek-ai/*` packages the
-host supplies, so on a runner without them those cases are skipped with a stated
-reason instead of failing.
+and runtime through fake agents and use the pinned `@deepseek-ai/*` dev copies,
+which `npm ci` installs from the lockfile.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.

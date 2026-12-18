@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.7.0 — 2026-12-18
+
+- Ported the host, the browser client and the tests to TypeScript. The host is
+  compiled by `tsc` to `dist/` with declarations and the client is bundled by
+  `esbuild` into `dist/client.js`; `dist/` is committed so a GitHub tag install
+  needs no build step. `main` is `dist/index.js`, `types` is `dist/index.d.ts`,
+  `exports["./client"]` is `dist/client.js`, and the package requires Node 24.
+- Split the files above the 400-line ceiling along responsibility boundaries:
+  `config` into schema, parse, resolve and lookup modules; `bridge` into a
+  composer plus delivery, commands, inbound and ask modules; `runtime` into a
+  composer plus sessions, agents, open and react-tool modules; `index` into the
+  plugin entry, host lifecycle, models route and ask registration; the
+  WhatsApp driver into transport and media modules. The browser client is now
+  `src/client/` modules with one bundle entry.
+- Moved immutable tunables (dedupe windows, cache sizes, menu limits, retry and
+  reconcile cadences, image and reconnect limits, chunk sizes) into a root
+  `config.json` read once by the typed loader `src/config-loader.ts`. The
+  canned reply defaults moved to `src/shared/message-defaults.ts`, shared by
+  the host and the client bundle, so the two tables cannot drift.
+- Brought the settings form metadata into the plugin standards: `FIELDS`,
+  `TABS` and `SECTIONS` export through `helpers` with explicit `labelKey` and
+  `hintKey`, boolean `defaultValue`, and schema-matching `min`/`max`/`step` for
+  every field; `defaultModel` is a `model` field. `check-form-schema.mjs` and
+  `audit-plugin.mjs` pass with zero problems.
+- Added the Options tab for the independent switches `enabled` and
+  `mediaInGroups`, under localized Channel and Groups headings. `pairingReset`
+  stays next to `pairingPhone` and `quietExceptMentions` next to the quiet
+  window. `sessionTitleZone` is now editable on the Channel tab. The searchable
+  select and multi-select triggers and the clear action use the native
+  `Button`; no raw `button`, `select` or `input` remains. UI copy gained five
+  keys in all four exact locale dictionaries (`en`, `pt`, `es`, `zh`).
+- Legacy fields the page does not edit (`routes`, `groupJid`, `groupPreset`,
+  `groupMode`, `groupSenders`) left the volatile set; they remain in the config
+  schema and take effect on the next mount. Text, select and area fields carry
+  generous schema bounds so the form-schema parity check can compare bounds for
+  every non-boolean, non-model field.
+- Added per-folder `AGENTS.md` indexes and `config.json`/`Config` split
+  compliance; peers moved to `*` with exact `0.3.0-rc.1` and `schemastery`
+  `3.20.0` dev pins; `package-lock.json` was regenerated from a clean tree with
+  no local links; CI runs on Node 24 with `npm ci`, the test suite and a
+  committed `dist/` check.
+- Runtime behavior, message texts, config paths, state file format and the
+  `whatsapp_ask` contract are unchanged. The host and client entry paths moved,
+  so an existing running `dsh web` needs a restart to load 0.7.0.
+- 220 tests, including the ported bridge/runtime suites split by scenario,
+  Config schema parity between the built host and the client metadata, the
+  shared reply-default table, the config loader validation and the client
+  source hygiene checks.
+
 ## 0.6.0 — 2026-12-16
 
 - Aligned the configuration page with the DSH plugin UI standards. The five
