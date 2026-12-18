@@ -1,0 +1,35 @@
+{
+  "bridge": {
+    "duplicateWindowMs": 300000,
+    "deliveryCacheEntries": 500,
+    "contentWindowMs": 1500,
+    "outboundWindowMs": 2000,
+    "bridgeTtlMs": 3600000,
+    "sessionMenuSize": 8,
+    "sessionMenuTtlMs": 600000,
+    "sectionDelayMs": 350,
+    "groupHistoryChars": 500
+  },
+  "runtime": {
+    "sectionOrder": 450,
+    "sessionListLimit": 8,
+    "attachRetries": 4,
+    "attachRetryDelayMs": 500,
+    "conflictRetryDelayMs": 800
+  },
+  "host": {
+    "reconcileMs": 2000
+  },
+  "state": {
+    "turnWindowMs": 3600000
+  },
+  "text": {
+    "chunkLimit": 3500,
+    "lineLimit": 80
+  },
+  "whatsapp": {
+    "maxImageBytes": 8388608,
+    "reconnectMinMs": 3000,
+    "reconnectMaxMs": 60000
+  }
+}
