@@ -49,18 +49,31 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `duplicateDelivery` | 39-55 | `state: BridgeState, record: InboundRecord` | Drop a repeated message id inside the duplicate window. |
-| `duplicateContent` | 58-72 | `state: BridgeState, record: InboundRecord` | Drop the same chat and text arriving under a different message id. |
-| `resolveChatContext` | 75-90 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord` | Resolve the canonical chat identity and session id, and remember the inbound target. |
-| `storeLastDm` | 93-99 | `state: BridgeState, canonicalUser: string, record: InboundRecord` | Remember the last chat an authorized direct route wrote from. |
-| `handlePaused` | 102-117 | `state: BridgeState, record: InboundRecord, snapshot: ResolvedConfig, sessionId: string, canonicalUser: string, kind: 'dm' \| 'group'` | Tell a direct chat once that the channel is paused; returns true when handled. |
-| `leaveGroup` | 120-129 | `state: BridgeState, record: InboundRecord` | Leave an unauthorized group once, logging any failure. |
-| `logIgnored` | 132-144 | `state: BridgeState, record: InboundRecord, kind: 'dm' \| 'group', decision: InboundDecision, ownIdentities: readonly string[]` | Log one ignored message with the mention fields that explain a quiet-hours miss. |
-| `applyDecision` | 147-169 | `state: BridgeState, record: InboundRecord, snapshot: ResolvedConfig, kind: 'dm' \| 'group', decision: InboundDecision, ownIdentities: readonly string[]` | Act on a refuse, leave or ignore decision; returns true when the message stops here. |
-| `buildHooks` | 172-180 | `state: BridgeState, sessionId: string` | Hooks the runtime calls on the live agent of this chat. |
-| `queueFollowup` | 183-210 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord, context: ChatContext, agent: AgentEntry` | Queue one user message on the agent and mark the turn as a chat turn. |
-| `startTurn` | 213-255 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord, context: ChatContext, decision: InboundDecision` | Ensure the agent for this chat and start its turn. |
-| `startTurn.titleFor` | 232-232 | `id: string` | Compute the title for the id the agent actually landed on. |
-| `handleInbound` | 258-313 | `state: BridgeState, record: InboundRecord, commands: Commands, askApi: AskApi` | Handle one inbound WhatsApp record end to end. |
-| `createInbound` | 316-320 | `state: BridgeState, commands: Commands, askApi: AskApi` | Build the inbound handler bound to one bridge instance. |
+| `duplicateDelivery` | 43-59 | `state: BridgeState, record: InboundRecord` | Drop a repeated message id inside the duplicate window. |
+| `duplicateContent` | 62-76 | `state: BridgeState, record: InboundRecord` | Drop the same chat and text arriving under a different message id. |
+| `resolveChatContext` | 79-93 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord` | Resolve the canonical chat identity and session id, and remember the inbound target. |
+| `storeLastDm` | 96-102 | `state: BridgeState, canonicalUser: string, record: InboundRecord` | Remember the last chat an authorized direct route wrote from. |
+| `handlePaused` | 105-120 | `state: BridgeState, record: InboundRecord, snapshot: ResolvedConfig, sessionId: string, canonicalUser: string, kind: 'dm' \| 'group'` | Tell a direct chat once that the channel is paused; returns true when handled. |
+| `leaveGroup` | 123-132 | `state: BridgeState, record: InboundRecord` | Leave an unauthorized group once, logging any failure. |
+| `logIgnored` | 135-147 | `state: BridgeState, record: InboundRecord, kind: 'dm' \| 'group', decision: InboundDecision, ownIdentities: readonly string[]` | Log one ignored message with the mention fields that explain a quiet-hours miss. |
+| `applyDecision` | 150-172 | `state: BridgeState, record: InboundRecord, snapshot: ResolvedConfig, kind: 'dm' \| 'group', decision: InboundDecision, ownIdentities: readonly string[]` | Act on a refuse, leave or ignore decision; returns true when the message stops here. |
+| `buildHooks` | 175-183 | `state: BridgeState, sessionId: string` | Hooks the runtime calls on the live agent of this chat. |
+| `queueFollowup` | 186-213 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord, context: ChatContext, agent: AgentEntry` | Queue one user message on the agent and mark the turn as a chat turn. |
+| `startTurn` | 216-260 | `state: BridgeState, snapshot: ResolvedConfig, record: InboundRecord, context: ChatContext, decision: InboundDecision` | Ensure the agent for this chat and start its turn. |
+| `startTurn.titleFor` | 235-235 | `id: string` | Compute the title for the id the agent actually landed on. |
+| `handleInbound` | 263-325 | `state: BridgeState, record: InboundRecord, commands: Commands, askApi: AskApi` | Handle one inbound WhatsApp record end to end. |
+| `createInbound` | 328-332 | `state: BridgeState, commands: Commands, askApi: AskApi` | Build the inbound handler bound to one bridge instance. |
+
+### `quote.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `quotedSessionFor` | 12-17 | `state: BridgeState, record: InboundRecord` | Session that sent the quoted whatsapp_send message, or null. |
+
+### `send.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `rememberParts` | 16-32 | `state: BridgeState, jid: string, ids: readonly string[], sessionId: string` | Remember the ids of the parts already accepted by the socket, best effort. |
+| `sendToRegistered` | 35-73 | `state: BridgeState, input: SendMessageInput` | Send one formatted message to a registered target without opening a turn. |
 <!-- agents-index:end -->

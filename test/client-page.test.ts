@@ -171,26 +171,38 @@ test('every tab renders its panel with matching ids and tab-specific content', (
       const text = textOf(panel);
       assert.ok(text.includes(dictValue(en, 'sectionChannel')), 'channel section heading');
       assert.ok(text.includes(dictValue(en, 'sectionGroups')), 'groups section heading');
+      assert.ok(text.includes(dictValue(en, 'sectionTools')), 'tools section heading');
     }
   }
 });
 
 test('the options tab groups the independent switches under localized sections', () => {
-  const { page, rendered } = pageWithTab('options', { values: { enabled: true, mediaInGroups: false } });
+  const { page, rendered } = pageWithTab('options', {
+    values: { enabled: true, mediaInGroups: false, sendInSubagents: false },
+  });
   const en = page.dictionaries.en;
   const panel = tabpanelOf(rendered);
   const switches = findAll(panel, (node) => node.type === page.primitives.Switch);
-  assert.deepEqual(switches.map((node) => node.props.label), [dictValue(en, 'enabled'), dictValue(en, 'media')]);
+  assert.deepEqual(
+    switches.map((node) => node.props.label),
+    [dictValue(en, 'enabled'), dictValue(en, 'media'), dictValue(en, 'sendInSubagents')],
+  );
   assert.equal(switches[0]?.props.checked, true);
   assert.equal(switches[1]?.props.checked, false);
+  assert.equal(switches[2]?.props.checked, false);
   const headings = findAll(panel, (node) => node.type === 'h3');
-  assert.deepEqual(headings.map((node) => node.children?.[0]), [dictValue(en, 'sectionChannel'), dictValue(en, 'sectionGroups')]);
+  assert.deepEqual(headings.map((node) => node.children?.[0]), [
+    dictValue(en, 'sectionChannel'),
+    dictValue(en, 'sectionGroups'),
+    dictValue(en, 'sectionTools'),
+  ]);
   assert.equal(findAll(panel, (node) => node.type === page.module.helpers.ModelsBlock).length, 0);
   for (const tab of ['channel', 'groups']) {
-    const other = pageWithTab(tab, { values: { enabled: true, mediaInGroups: true } });
+    const other = pageWithTab(tab, { values: { enabled: true, mediaInGroups: true, sendInSubagents: true } });
     const labels = findAll(other.rendered, (node) => node.type === other.page.primitives.Switch).map((node) => node.props.label);
     assert.equal(labels.includes(dictValue(en, 'enabled')), false, `${tab} hides enabled`);
     assert.equal(labels.includes(dictValue(en, 'media')), false, `${tab} hides media`);
+    assert.equal(labels.includes(dictValue(en, 'sendInSubagents')), false, `${tab} hides sendInSubagents`);
   }
 });
 

@@ -9,8 +9,37 @@ import { join } from 'node:path';
 import { createBridge } from '../dist/bridge.js';
 import { resolveConfig } from '../dist/config.js';
 import { createRuntime } from '../dist/runtime.js';
-import type { RuntimeCreateAgentOptions, RuntimeContext } from '../dist/runtime.js';
-import type { ChatBridge, DriverFacade, DriverStatus, InboundRecord, MessageKey } from '../dist/types.js';
+import type { RuntimeCreateAgentOptions, RuntimeContext, RuntimeResumeAgentOptions } from '../dist/runtime.js';
+import type { ChatBridge, DriverFacade, InboundRecord } from '../dist/types.js';
+import type {
+  AgentServices,
+  DeletedMessage,
+  FakeDriver,
+  HostAgent,
+  PluginServices,
+  PromptSection,
+  RecordedFollowup,
+  SentMessage,
+  SessionListener,
+  StoredSessionHeader,
+  TestSessionEvent,
+  ToolRestriction,
+} from './bridge-fakes.js';
+
+export type {
+  AgentServices,
+  DeletedMessage,
+  FakeDriver,
+  HostAgent,
+  PluginServices,
+  PromptSection,
+  RecordedFollowup,
+  SentMessage,
+  SessionListener,
+  StoredSessionHeader,
+  TestSessionEvent,
+  ToolRestriction,
+} from './bridge-fakes.js';
 
 /** Authorized direct-message number used by most cases. */
 export const AUTH = '5511999999999';
@@ -22,88 +51,6 @@ export const STRANGER = '5511777777777';
 export const GROUP = '120363000000000000';
 /** The bot's own number, mentioned to address it in a group. */
 export const OWN = '5511966666666';
-
-/** One stored session header as the fake persistence layer reports it. */
-export interface StoredSessionHeader {
-  id: string;
-  createdAt: number;
-  cwd: string;
-}
-
-/** One session event delivered to the bridge listener; content is read as text. */
-export interface TestSessionEvent {
-  type?: string;
-  seq?: number;
-  data?: {
-    message?: { content?: Array<{ type?: string; text: string }> };
-  };
-  error?: unknown;
-  payload?: { error?: unknown } | null;
-}
-
-/** Listener signature the bridge registers for the session event feed. */
-export type SessionListener = (session: { header: { id: string } }, event: TestSessionEvent) => unknown;
-
-/** One outbound text the fake driver recorded. */
-export interface SentMessage { jid: string; text: string; id: string; }
-
-/** One message deletion the fake driver recorded. */
-export interface DeletedMessage { jid: string; key: MessageKey; }
-
-/** One followup a fake agent received, with its content read as text blocks. */
-export interface RecordedFollowup {
-  sessionId: string;
-  message: { content: Array<{ text: string }> };
-}
-
-/** System-prompt section recorded by the fake prompt service. */
-export interface PromptSection { name: string; order?: number; text?: string; }
-
-/** Tool restriction recorded by the fake tools service. */
-export interface ToolRestriction { deny: string[]; }
-
-/** Driver facade the tests can override per scenario while calls are recorded. */
-export interface FakeDriver {
-  sendText(jid: string, text: string): Promise<{ id: string } | null>;
-  deleteMessage(jid: string, key: MessageKey): Promise<boolean>;
-  sendReaction(jid: string, key: MessageKey | null | undefined, emoji: string): Promise<boolean>;
-  sendTyping(jid: string, state: string): Promise<void>;
-  sendFile(jid: string, path: string): Promise<boolean>;
-  leaveGroup(jid: string): Promise<boolean>;
-  status(): DriverStatus;
-}
-
-/** Fake host agent the runtime adopts from the live registry. */
-export interface HostAgent {
-  session: { header: { id: string; cwd: string } };
-  ctx: {
-    on(event: string, listener: (...args: unknown[]) => void): () => void;
-    get(name: string): unknown;
-  };
-  followup(message: unknown): void;
-  dispose(): Promise<void>;
-}
-
-/** Services the runtime reads from the fake plugin context. */
-export interface PluginServices {
-  agentDefaultModel: { currentSelection(): { provider: string; model: string } };
-  attachments: { saveImage(image: unknown): Promise<{ id: string }> };
-  workspaceRegistry: { archivedSessionIds: string[] };
-  sessionPersistence: {
-    list(): Promise<Array<{ header: StoredSessionHeader }>>;
-    stat(id: string): Promise<{ header: StoredSessionHeader } | undefined>;
-  };
-}
-
-/** Services the agent-scoped setup callback reads from the fake context. */
-interface AgentServices {
-  agentPresets: { mount(agentCtx: unknown, id: string): Promise<void> };
-  systemPrompt: { section(definition: PromptSection): () => void };
-  tools: {
-    register(definition: { name: string }): () => void;
-    restrict(restriction: ToolRestriction): () => void;
-  };
-}
 
 /** Configuration overrides one harness build accepts. */
 export type HarnessOverrides = Record<string, unknown>;
@@ -210,8 +157,29 @@ export function harness(overrides: HarnessOverrides = {}, options: HarnessBuildO
       get: (id: string) => liveAgents.get(String(id)) ?? undefined,
       roots: () => [...liveAgents.values()],
       currentInitiator: () => undefined,
-      resume: async () => {
-        throw new Error('session is not persisted');
+      resume: async (resumeOptions: RuntimeResumeAgentOptions) => {
+        const id = String(resumeOptions.resumeSessionId);
+        const header = storedSessions.find((entry) => String(entry.id) === id);
+        if (!header) throw new Error('session is not persisted');
+        if (resumeOptions.setup) {
+          await resumeOptions.setup({
+            get: (name: string) => agentServices[name as keyof AgentServices],
+            on: () => () => {},
+          });
+        }
+        return {
+          agent: {
+            session: { header: { id, cwd: header.cwd } },
+            ctx: { on: () => () => {}, get: () => undefined },
+            followup: (message: unknown) =>
+              followups.push({
+                sessionId: id,
+                message: message as RecordedFollowup['message'],
+              }),
+            dispose: async () => {},
+          },
+          dispose: async () => {},
+        };
       },
       create: async (createOptions: RuntimeCreateAgentOptions) => {
         created.push(createOptions);

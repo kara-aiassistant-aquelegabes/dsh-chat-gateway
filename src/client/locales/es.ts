@@ -19,6 +19,7 @@ const es: Record<UiDictionaryKey, string> = {
   tabOptions: 'Opciones',
   sectionChannel: 'Canal',
   sectionGroups: 'Grupos',
+  sectionTools: 'Herramientas',
   intro:
     'Cada número autorizado corre con su preset. Solo los remitentes listados para un grupo disparan un turno en él; cualquier otro es ignorado aunque mencione al bot. El cambio se aplica en hasta dos segundos, sin reiniciar.',
   enabled: 'Canal activo',
@@ -53,6 +54,7 @@ const es: Record<UiDictionaryKey, string> = {
   foreign: 'Otros grupos',
   context: 'Mensajes del grupo inyectados como contexto',
   media: 'Procesar imágenes en el grupo',
+  sendInSubagents: 'Permitir que subagentes envíen mensajes por WhatsApp',
   maxTurns: 'Turnos por chat por hora',
   quietFrom: 'El silencio empieza',
   quietTo: 'El silencio termina',

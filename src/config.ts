@@ -275,6 +275,11 @@ export const Config = z.object({
     .default('')
     .description('Route (number or LID) that receives the questions a session sends through the WhatsApp tool. Empty turns the tool off.')
     .volatile(),
+  sendInSubagents: z
+    .boolean()
+    .default(true)
+    .description('Let delegated child sessions call whatsapp_send. Turn off to restrict the tool to root sessions.')
+    .volatile(),
   askTimeoutMinutes: z
     .number().min(1).max(1440).step(1)
     .default(30)

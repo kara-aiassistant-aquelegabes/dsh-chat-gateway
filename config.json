@@ -21,7 +21,9 @@
     "reconcileMs": 2000
   },
   "state": {
-    "turnWindowMs": 3600000
+    "turnWindowMs": 3600000,
+    "sentLinkTtlMs": 2592000000,
+    "sentLinkLimit": 1000
   },
   "text": {
     "chunkLimit": 3500,

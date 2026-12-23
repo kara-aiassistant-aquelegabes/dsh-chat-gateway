@@ -3,6 +3,18 @@ export interface SessionMenuEntry {
     readonly at: number;
     readonly ids: string[];
 }
+/** One outbound message linked to the session that sent it. */
+export interface SentMessageLink {
+    readonly session: string;
+    readonly jid: string;
+    readonly at: number;
+}
+/** One message id to record, before the timestamp is attached. */
+export interface SentMessageRecord {
+    readonly id: string;
+    readonly jid: string;
+    readonly session: string;
+}
 /** Shape of the persisted state file. */
 export interface ChannelState {
     paused: boolean;
@@ -11,6 +23,7 @@ export interface ChannelState {
     lastDm: Record<string, string>;
     lastAsker: Record<string, string>;
     sessionMenu: Record<string, SessionMenuEntry>;
+    sentMessages: Record<string, SentMessageLink>;
     authInvalid: {
         reason: string;
         at: string;
@@ -80,3 +93,17 @@ export declare function lastAskerFor(file: string, user: unknown): string | null
 export declare function setSessionMenu(file: string, user: unknown, ids: unknown, now?: Date): ChannelState | null;
 /** Last menu printed in this chat, or null when there is none. */
 export declare function sessionMenuFor(file: string, user: unknown): SessionMenuEntry | null;
+/**
+ * Record the outbound message ids of one send and the session that sent them.
+ *
+ * The map is pruned by the configured TTL and entry limit before the write, so
+ * it stays bounded without a cleanup job.
+ */
+export declare function recordSentMessages(file: string, entries: readonly SentMessageRecord[], now?: number): ChannelState | null;
+/**
+ * Session that sent a quoted outbound message in this chat, or null.
+ *
+ * Matching the chat identity keeps a quoted id from another conversation from
+ * reaching the sender session.
+ */
+export declare function sentSessionFor(file: string, messageId: unknown, chatIdentities: readonly unknown[], now?: number): string | null;

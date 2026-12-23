@@ -3,35 +3,27 @@
 <!-- agents-index:begin -->
 ## Index
 
-### `ask-registration.ts`
-
-| Function | Lines | Parameters | Description |
-| --- | --- | --- | --- |
-| `buildDescribeSession` | 53-67 | `ctx: AskRegistrationContext` | Build the session display label used in the question bubble. |
-| `buildEscalate` | 76-108 | `ctx: AskRegistrationContext, log: (text: string) => void` | Hand the expired question to the interface. |
-| `registerAskTool` | 111-137 | `{ ctx, tools, getBridge, log }: RegisterAskToolOptions` | Register the whatsapp_ask tool on the given tool registry. |
-
 ### `bridge.ts`
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `createBridge` | 100-281 | `{ getSnapshot, runtime, driver, log }: BridgeOptions` | Create the bridge. |
-| `createBridge.stateFile` | 125-125 | none | State file follows the credential directory, so it moves with it. |
-| `createBridge.rotateSession` | 154-165 | `canonicalUser: string, currentId: string` | Give a chat a fresh session id. |
-| `createBridge.flushSummary` | 187-207 | `sessionId: string, jid: string` | Send the one message a finished bridged turn leaves in the chat. |
-| `createBridge.wire` | 210-260 | none | Subscribe the outbound event handler that turns session events into chat messages. |
-| `createBridge.isKnownGroup` | 263-266 | `groupJid: string` | Whether a group is authorized, for the join handler. |
-| `createBridge.shouldLeaveForeignGroups` | 269-271 | none | Whether a group outside the allowlist should be left instead of ignored. |
+| `createBridge` | 101-283 | `{ getSnapshot, runtime, driver, log }: BridgeOptions` | Create the bridge. |
+| `createBridge.stateFile` | 126-126 | none | State file follows the credential directory, so it moves with it. |
+| `createBridge.rotateSession` | 155-166 | `canonicalUser: string, currentId: string` | Give a chat a fresh session id. |
+| `createBridge.flushSummary` | 188-208 | `sessionId: string, jid: string` | Send the one message a finished bridged turn leaves in the chat. |
+| `createBridge.wire` | 211-261 | none | Subscribe the outbound event handler that turns session events into chat messages. |
+| `createBridge.isKnownGroup` | 264-267 | `groupJid: string` | Whether a group is authorized, for the join handler. |
+| `createBridge.shouldLeaveForeignGroups` | 270-272 | none | Whether a group outside the allowlist should be left instead of ignored. |
 
 ### `config-loader.ts`
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `fail` | 68-70 | `path: string, expectation: string` | Fail with the full config path so a bad edit names the offending key. |
-| `objectAt` | 73-79 | `record: UnknownRecord, key: string` | Read one nested object and fail when the key is missing or not an object. |
-| `positiveInteger` | 82-88 | `record: UnknownRecord, section: string, key: string` | Read one positive integer and fail with the full path when it is invalid. |
-| `parseTunables` | 91-138 | `raw: unknown` | Validate a raw parsed config.json object and return the typed tunables. |
-| `loadTunables` | 141-144 | none | Read and validate config.json once at import time. |
+| `fail` | 70-72 | `path: string, expectation: string` | Fail with the full config path so a bad edit names the offending key. |
+| `objectAt` | 75-81 | `record: UnknownRecord, key: string` | Read one nested object and fail when the key is missing or not an object. |
+| `positiveInteger` | 84-90 | `record: UnknownRecord, section: string, key: string` | Read one positive integer and fail with the full path when it is invalid. |
+| `parseTunables` | 93-142 | `raw: unknown` | Validate a raw parsed config.json object and return the typed tunables. |
+| `loadTunables` | 145-148 | none | Read and validate config.json once at import time. |
 
 ### `config-lookup.ts`
 
@@ -50,14 +42,14 @@
 | `readField` | 48-54 | `value: unknown` | Read a config field whether the loader handed back a live volatile reference or a plain value. |
 | `digitsOnly` | 57-59 | `input: unknown` | Keep only digits. |
 | `normalizeNumber` | 62-66 | `input: unknown` | Strip a phone number to digits, rejecting lengths WhatsApp does not use. |
-| `parseJid` | 72-94 | `input: unknown` | Parse a phone number or JID. |
-| `parseRouteLines` | 100-131 | `text: unknown` | Parse the text mirror: one `jid=preset[\|label]` per line, `#` starts a comment. |
-| `parseJidList` | 134-148 | `text: unknown` | Parse the group-sender text mirror: one JID or number per line. |
-| `parseGroupIdList` | 157-180 | `text: unknown` | Parse a group-id list: one JID per line, `#` starts a comment. |
-| `isGroupMode` | 183-185 | `value: unknown` | Whether a value is one of the group trigger modes. |
-| `parseGroupsText` | 193-243 | `text: unknown` | Parse the group list: one `groupJid=preset\|mode[\|sender,sender]` per line, `#` starts a comment. |
-| `parseClock` | 246-250 | `value: unknown` | Parse `HH:MM` into minutes of the day, or null. |
-| `inQuietHours` | 253-259 | `date: Date, quiet: QuietWindow \| null \| undefined` | Whether a date falls inside the silence window, handling windows that cross midnight. |
+| `parseJid` | 72-98 | `input: unknown` | Parse a phone number or JID. |
+| `parseRouteLines` | 104-135 | `text: unknown` | Parse the text mirror: one `jid=preset[\|label]` per line, `#` starts a comment. |
+| `parseJidList` | 138-152 | `text: unknown` | Parse the group-sender text mirror: one JID or number per line. |
+| `parseGroupIdList` | 161-184 | `text: unknown` | Parse a group-id list: one JID per line, `#` starts a comment. |
+| `isGroupMode` | 187-189 | `value: unknown` | Whether a value is one of the group trigger modes. |
+| `parseGroupsText` | 197-247 | `text: unknown` | Parse the group list: one `groupJid=preset\|mode[\|sender,sender]` per line, `#` starts a comment. |
+| `parseClock` | 250-254 | `value: unknown` | Parse `HH:MM` into minutes of the day, or null. |
+| `inQuietHours` | 257-263 | `date: Date, quiet: QuietWindow \| null \| undefined` | Whether a date falls inside the silence window, handling windows that cross midnight. |
 
 ### `config-resolve.ts`
 
@@ -65,7 +57,7 @@
 | --- | --- | --- | --- |
 | `readConfigValue` | 30-34 | `raw: unknown, key: string` | Read one field of a raw configuration record without assuming its shape. |
 | `readEntryField` | 37-40 | `entry: unknown, key: string` | Read one property from a raw list entry, or undefined when it is not an object. |
-| `resolveConfig` | 55-249 | `raw: unknown = {}` | Turn raw config into an immutable runtime snapshot with validated routes and a normalized group policy. |
+| `resolveConfig` | 55-250 | `raw: unknown = {}` | Turn raw config into an immutable runtime snapshot with validated routes and a normalized group policy. |
 | `resolveConfig.field` | 58-61 | `key: string, fallback: unknown` | Read one config field with fallback and volatile unwrapping. |
 
 ### `derive.ts`
@@ -89,15 +81,16 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `log` | 49-51 | `text: string` | Prefix one log line and send it to the installed logger or stdout. |
-| `requireDriver` | 54-58 | none | Return the live driver, throwing when no socket was created yet. |
-| `driverFacade` | 61-72 | none | A stable facade so a bridge never holds a stale driver instance. |
-| `stateFileFor` | 75-77 | `authDir: string` | State file path for a credential directory; it follows the directory. |
-| `createDriver` | 80-107 | `authDir: string, getSnapshot: () => ResolvedConfig` | Create the WhatsApp driver wired to the holder's bridge and state file. |
-| `adoptSocket` | 119-129 | none | Record the live driver globally and stop a stale one. |
-| `clearLiveSocket` | 132-134 | none | Clear the process-global live socket slot when the plugin instance is torn down. |
-| `ensureDriver` | 137-147 | `authDir: string, getSnapshot: () => ResolvedConfig` | Replace the driver when the credential directory changes. |
-| `reconcile` | 153-204 | `getSnapshot: () => ResolvedConfig` | Bring the socket in line with the current configuration. |
+| `readService` | 59-63 | `ctx: ServiceLookup, name: string` | Read one optional host service from the narrow plugin context. |
+| `log` | 66-68 | `text: string` | Prefix one log line and send it to the installed logger or stdout. |
+| `requireDriver` | 71-75 | none | Return the live driver, throwing when no socket was created yet. |
+| `driverFacade` | 78-89 | none | A stable facade so a bridge never holds a stale driver instance. |
+| `stateFileFor` | 92-94 | `authDir: string` | State file path for a credential directory; it follows the directory. |
+| `createDriver` | 97-124 | `authDir: string, getSnapshot: () => ResolvedConfig` | Create the WhatsApp driver wired to the holder's bridge and state file. |
+| `adoptSocket` | 136-146 | none | Record the live driver globally and stop a stale one. |
+| `clearLiveSocket` | 149-151 | none | Clear the process-global live socket slot when the plugin instance is torn down. |
+| `ensureDriver` | 154-164 | `authDir: string, getSnapshot: () => ResolvedConfig` | Replace the driver when the credential directory changes. |
+| `reconcile` | 170-221 | `getSnapshot: () => ResolvedConfig` | Bring the socket in line with the current configuration. |
 
 ### `inbound.ts`
 
@@ -117,8 +110,8 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `apply` | 52-169 | `ctx: PluginContext, rawConfig: unknown = {}` | Plugin entry. |
-| `apply.getSnapshot` | 55-55 | none | Resolve the current configuration snapshot on demand. |
+| `apply` | 55-174 | `ctx: PluginContext, rawConfig: unknown = {}` | Plugin entry. |
+| `apply.getSnapshot` | 58-58 | none | Resolve the current configuration snapshot on demand. |
 
 ### `keys.ts`
 
@@ -184,44 +177,76 @@
 | `describeAnswer` | 238-242 | `{ selected = [], custom = '' }: DescribeAnswerInput = {}` | How the answer reads in the acknowledgement line. |
 | `refusesGroup` | 248-250 | `sessionId: unknown` | A question is refused when it belongs to a group chat: a decision that only one person can make must not be posted where several people read it. |
 
+### `recipients.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `resolveRegisteredTarget` | 22-46 | `snapshot: ResolvedConfig, rawJid: unknown, lastDm: (user: string) => string \| null` | Resolve one requested destination to its addressable chat JID. |
+
 ### `runtime.ts`
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `eventSessionId` | 131-137 | `session: unknown` | Read the session id carried by one host session event payload. |
-| `asSessionEvent` | 140-143 | `event: unknown` | Normalize one host session event to the loose shape the bridge consumes. |
-| `createRuntime` | 150-250 | `ctx: RuntimeContext, options: RuntimeOptions` | Create the runtime that owns one live agent per chat session. |
-| `createRuntime.publish` | 164-177 | `sessionId: string, event: SessionEvent \| AgentEvent` | Deliver one session event to every listener, once. |
-| `createRuntime.get` | 188-191 | `name: string` | Read one host service from the plugin context, typed structurally. |
-| `createRuntime.hostDefault` | 194-199 | none | What the host would use with no plugin policy at all. |
-| `createRuntime.listModels` | 205-228 | none | The models the host serves, grouped by provider. |
-| `createRuntime.onSessionEvent` | 234-237 | `callback: (sessionId: string, event: SessionEvent) => void` | Register one session-event listener for the bridge. |
+| `eventSessionId` | 132-138 | `session: unknown` | Read the session id carried by one host session event payload. |
+| `asSessionEvent` | 141-144 | `event: unknown` | Normalize one host session event to the loose shape the bridge consumes. |
+| `createRuntime` | 151-252 | `ctx: RuntimeContext, options: RuntimeOptions` | Create the runtime that owns one live agent per chat session. |
+| `createRuntime.publish` | 165-178 | `sessionId: string, event: SessionEvent \| AgentEvent` | Deliver one session event to every listener, once. |
+| `createRuntime.get` | 189-192 | `name: string` | Read one host service from the plugin context, typed structurally. |
+| `createRuntime.hostDefault` | 195-200 | none | What the host would use with no plugin policy at all. |
+| `createRuntime.listModels` | 206-229 | none | The models the host serves, grouped by provider. |
+| `createRuntime.onSessionEvent` | 235-238 | `callback: (sessionId: string, event: SessionEvent) => void` | Register one session-event listener for the bridge. |
+
+### `send-tool.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `buildSendTool` | 39-100 | `{ send, registry, subagentsAllowed = () => true, log = () => {}, }: SendToolOptions` | Build the whatsapp_send tool definition for the plugin context. |
+| `buildSendTool.failure` | 75-75 | `error: string` | Build a failure result carrying the model-facing error. |
+
+### `skill.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `parseFrontmatter` | 74-91 | `raw: unknown` | Parse the small frontmatter subset skill files use. |
+| `readSkillFile` | 94-111 | `file: string` | Read and validate one skill file, returning undefined when it cannot publish. |
+| `pathOf` | 114-117 | `file: string \| URL` | Convert a file URL to a plain path string for the registry. |
+| `skillEntry` | 120-132 | `skill: SkillFile, path: string, includeContent: boolean` | Build one skill entry with or without its body. |
+| `createSkillProvider` | 135-168 | `options: { readonly file: string \| URL; readonly logger?: SkillLogger }` | Build the provider object `ctx.skills.registerProvider` expects. |
+| `createSkillProvider.load` | 141-153 | none | Load the skill when its mtime changed, caching the parsed result. |
+| `createSkillProvider.listSkills` | 156-159 | none | List the bundled skill without its body. |
+| `createSkillProvider.getSkill` | 162-165 | none | Return the bundled skill with its body for a direct read. |
+| `registerSkill` | 171-197 | `ctx: SkillContext, log: (text: string) => void` | Register the bundled skill on the optional skills service. |
+| `registerSkill.mount` | 174-194 | `scope: SkillContext` | Mount the provider on a scope that has the skills service. |
+| `registerSkill.mount.register` | 180-190 | none | Register the provider and return the disposer for the effect. |
 
 ### `state.ts`
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `mapAt` | 35-37 | `value: unknown` | Read one stored map, falling back to an empty one. |
-| `readState` | 40-69 | `file: string` | Read the state file, falling back to an empty state. |
-| `writeState` | 72-77 | `file: string, state: ChannelState` | Replace the state file atomically. |
-| `updateState` | 80-84 | `file: string, patch: Partial<ChannelState>` | Merge a patch into the state file and return the result. |
-| `pruneTurns` | 87-95 | `timestamps: unknown, now: Date, windowMs = tunables.state.turnWindowMs` | Drop turn timestamps outside the accounting window. |
-| `acquireTurn` | 101-114 | `file: string, chatId: string, now: Date, limit: number` | Count one turn for a chat when it is under the limit. |
-| `countTurns` | 117-119 | `file: string, chatId: string, now: Date, windowMs = tunables.state.turnWindowMs` | Count turns for a chat inside the window without recording one. |
-| `setPaused` | 122-124 | `file: string, paused: unknown` | Set the pause flag. |
-| `isPaused` | 127-129 | `file: string` | Whether the channel is paused. |
-| `markAuthInvalid` | 132-134 | `file: string, reason: unknown` | Record that WhatsApp logged the device out, so the plugin stops retrying. |
-| `clearAuthInvalid` | 137-139 | `file: string` | Clear the logged-out marker after a successful pairing. |
-| `isAuthInvalid` | 142-144 | `file: string` | Whether the stored credential was invalidated by WhatsApp. |
-| `markPairingStarted` | 147-149 | `file: string` | Record when the QR pairing started, for diagnostics. |
-| `sessionForChat` | 152-156 | `file: string, user: unknown` | Session id a chat is currently using, when `/new` rotated it. |
-| `setSessionForChat` | 159-165 | `file: string, user: unknown, sessionId: unknown` | Remember the session id a chat moved to, so a restart resumes it. |
-| `setLastDm` | 174-183 | `file: string, user: unknown, jid: unknown` | Remember the chat a route last wrote from. |
-| `lastDmFor` | 186-189 | `file: string, user: unknown` | Last jid a route wrote from, or null when it never wrote. |
-| `setLastAsker` | 198-207 | `file: string, user: unknown, sessionId: unknown` | Remember the session that last asked a question in a chat. |
-| `lastAskerFor` | 210-213 | `file: string, user: unknown` | Session that last asked in this chat, or null. |
-| `setSessionMenu` | 219-228 | `file: string, user: unknown, ids: unknown, now = new Date()` | Store the numbering `/sessions` printed, so `/set-session 3` resolves the same entry even when the store changes between the two commands. |
-| `sessionMenuFor` | 231-235 | `file: string, user: unknown` | Last menu printed in this chat, or null when there is none. |
+| `mapAt` | 51-53 | `value: unknown` | Read one stored map, falling back to an empty one. |
+| `readState` | 56-87 | `file: string` | Read the state file, falling back to an empty state. |
+| `writeState` | 90-95 | `file: string, state: ChannelState` | Replace the state file atomically. |
+| `updateState` | 98-102 | `file: string, patch: Partial<ChannelState>` | Merge a patch into the state file and return the result. |
+| `pruneTurns` | 105-113 | `timestamps: unknown, now: Date, windowMs = tunables.state.turnWindowMs` | Drop turn timestamps outside the accounting window. |
+| `acquireTurn` | 119-132 | `file: string, chatId: string, now: Date, limit: number` | Count one turn for a chat when it is under the limit. |
+| `countTurns` | 135-137 | `file: string, chatId: string, now: Date, windowMs = tunables.state.turnWindowMs` | Count turns for a chat inside the window without recording one. |
+| `setPaused` | 140-142 | `file: string, paused: unknown` | Set the pause flag. |
+| `isPaused` | 145-147 | `file: string` | Whether the channel is paused. |
+| `markAuthInvalid` | 150-152 | `file: string, reason: unknown` | Record that WhatsApp logged the device out, so the plugin stops retrying. |
+| `clearAuthInvalid` | 155-157 | `file: string` | Clear the logged-out marker after a successful pairing. |
+| `isAuthInvalid` | 160-162 | `file: string` | Whether the stored credential was invalidated by WhatsApp. |
+| `markPairingStarted` | 165-167 | `file: string` | Record when the QR pairing started, for diagnostics. |
+| `sessionForChat` | 170-174 | `file: string, user: unknown` | Session id a chat is currently using, when `/new` rotated it. |
+| `setSessionForChat` | 177-183 | `file: string, user: unknown, sessionId: unknown` | Remember the session id a chat moved to, so a restart resumes it. |
+| `setLastDm` | 192-201 | `file: string, user: unknown, jid: unknown` | Remember the chat a route last wrote from. |
+| `lastDmFor` | 204-207 | `file: string, user: unknown` | Last jid a route wrote from, or null when it never wrote. |
+| `setLastAsker` | 216-225 | `file: string, user: unknown, sessionId: unknown` | Remember the session that last asked a question in a chat. |
+| `lastAskerFor` | 228-231 | `file: string, user: unknown` | Session that last asked in this chat, or null. |
+| `setSessionMenu` | 237-246 | `file: string, user: unknown, ids: unknown, now = new Date()` | Store the numbering `/sessions` printed, so `/set-session 3` resolves the same entry even when the store changes between the two commands. |
+| `sessionMenuFor` | 249-253 | `file: string, user: unknown` | Last menu printed in this chat, or null when there is none. |
+| `sentLinkAt` | 256-264 | `value: unknown` | Validate one stored outbound link, or return null when the shape is wrong. |
+| `recordSentMessages` | 272-304 | `file: string, entries: readonly SentMessageRecord[], now = Date.now()` | Record the outbound message ids of one send and the session that sent them. |
+| `sentSessionFor` | 312-325 | `file: string, messageId: unknown, chatIdentities: readonly unknown[], now = Date.now()` | Session that sent a quoted outbound message in this chat, or null. |
 
 ### `summary.ts`
 
@@ -254,6 +279,14 @@
 | `localDate` | 34-47 | `now = new Date(), timeZone?: unknown` | Date as `YYYY-MM-DD` in one zone, falling back to UTC for an unknown zone. |
 | `sessionTitleText` | 55-59 | `{ jid, sessionId, now = new Date(), timeZone }: SessionTitleInput` | Title for one chat session: `{date}_{jid}_{session id}`. |
 
+### `tool-registration.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `buildDescribeSession` | 56-69 | `ctx: AskRegistrationContext` | Build the session display label used in the question bubble. |
+| `buildEscalate` | 78-107 | `ctx: AskRegistrationContext, log: (text: string) => void` | Hand the expired question to the interface. |
+| `registerTools` | 110-155 | `{ ctx, tools, getBridge, getSnapshot, log }: RegisterToolsOptions` | Register the gateway tools on the given tool registry. |
+
 ### `tools.ts`
 
 | Function | Lines | Parameters | Description |
@@ -261,3 +294,13 @@
 | `buildAskTool` | 47-164 | `{ ask, describeSession, escalate, registry, log = () => {} }: AskToolOptions` | Build the whatsapp_ask tool definition for the plugin context. |
 | `buildAskTool.failure` | 107-107 | `error: string` | Build a failure result carrying the model-facing error. |
 <!-- agents-index:end -->
+
+<!-- folder-indexes:begin -->
+## Folder indexes
+
+- [src/bridge/AGENTS.md](bridge/AGENTS.md)
+- [src/client/AGENTS.md](client/AGENTS.md)
+- [src/client/locales/AGENTS.md](client/locales/AGENTS.md)
+- [src/drivers/AGENTS.md](drivers/AGENTS.md)
+- [src/runtime/AGENTS.md](runtime/AGENTS.md)
+<!-- folder-indexes:end -->

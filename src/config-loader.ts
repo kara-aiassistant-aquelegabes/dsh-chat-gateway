@@ -37,6 +37,8 @@ export interface HostTunables {
 /** Turn accounting window of the persisted state. */
 export interface StateTunables {
   readonly turnWindowMs: number;
+  readonly sentLinkTtlMs: number;
+  readonly sentLinkLimit: number;
 }
 
 /** Limits of the chat text formatter. */
@@ -124,6 +126,8 @@ export function parseTunables(raw: unknown): Tunables {
     }),
     state: Object.freeze({
       turnWindowMs: positiveInteger(state, 'state', 'turnWindowMs'),
+      sentLinkTtlMs: positiveInteger(state, 'state', 'sentLinkTtlMs'),
+      sentLinkLimit: positiveInteger(state, 'state', 'sentLinkLimit'),
     }),
     text: Object.freeze({
       chunkLimit: positiveInteger(text, 'text', 'chunkLimit'),

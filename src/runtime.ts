@@ -10,6 +10,7 @@
 import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import { buildUserMessage, destroyAgent, ensureAgent } from './runtime/agents.js';
+import { ensureQuotedAgent } from './runtime/quoted.js';
 import { listSessions, statSession } from './runtime/sessions.js';
 import type {
   AgentEntry,
@@ -238,6 +239,7 @@ export function createRuntime(ctx: RuntimeContext, options: RuntimeOptions): Cha
 
   return {
     ensureAgent: (sessionId: string, agentOptions: EnsureAgentOptions) => ensureAgent(deps, sessionId, agentOptions),
+    ensureQuotedAgent: (sessionId: string, quotedOptions) => ensureQuotedAgent(deps, sessionId, quotedOptions),
     destroyAgent: (sessionId: string) => destroyAgent(deps, sessionId),
     buildUserMessage: (text: string, media?: InboundMedia | null) => buildUserMessage(deps, text, media),
     onSessionEvent,

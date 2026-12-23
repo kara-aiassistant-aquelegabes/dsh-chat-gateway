@@ -54,7 +54,7 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'refused' | 'failed';
 export type TabValue = 'channel' | 'private' | 'groups' | 'messages' | 'limits' | 'options';
 
 /** Subsections of a tab that groups related fields. */
-export type SectionKey = 'channel' | 'groups';
+export type SectionKey = 'channel' | 'groups' | 'tools';
 
 /** Tab metadata used for the tab list and for field placement. */
 export interface TabDescriptor {

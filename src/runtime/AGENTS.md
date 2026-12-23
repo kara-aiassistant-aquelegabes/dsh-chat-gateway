@@ -31,6 +31,16 @@
 | `openStuckFallback` | 176-197 | `sessionId: string, original: unknown, deps: OpenDeps` | Continue a stuck session on a fresh fallback id (`#2`, `#3`, `#4`). |
 | `openSession` | 200-223 | `sessionId: string, deps: OpenDeps` | Open a chat session, preferring adoption and falling back when stuck. |
 
+### `quoted.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `adoptLiveAgent` | 45-63 | `deps: RuntimeDeps, sessionId: string, options: QuotedAgentOptions` | Look up the live host agent for one id and adopt it when its header matches. |
+| `quotedSetup` | 66-79 | `deps: RuntimeDeps, sessionId: string, preset: string` | Build the setup that mounts the stored preset of an external session. |
+| `storedSession` | 82-94 | `deps: RuntimeDeps, sessionId: string` | Read the stored session and its preset, when the persistence service answers. |
+| `resumeQuotedAgent` | 97-127 | `deps: RuntimeDeps, sessionId: string, options: QuotedAgentOptions` | Resume one stored session without attaching it to the gateway workspace. |
+| `ensureQuotedAgent` | 130-157 | `deps: RuntimeDeps, sessionId: string, options: QuotedAgentOptions` | Return the live entry for a quoted target session, opening it when needed. |
+
 ### `react-tool.ts`
 
 | Function | Lines | Parameters | Description |

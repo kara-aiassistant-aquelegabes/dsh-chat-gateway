@@ -188,6 +188,7 @@ export function resolveConfig(raw = {}) {
         defaultModel,
         adoptGroups: new Set(adoptGroups.users),
         notifyRoute,
+        sendInSubagents: Boolean(field('sendInSubagents', true)),
         askTimeoutMinutes,
         bridgeReply,
         summaryMaxChars,
