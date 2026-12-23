@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.0 — 2026-12-23
+
+- Added the fire-and-forget `whatsapp_send` tool, registered on the plugin
+  context for every session. It accepts only DM routes from `routes` or
+  `routesText`, authorized groups from `groupsText` or the legacy `groupJid`,
+  and `notifyRoute`; a number allowed only by `defaultDmPreset`, a group
+  sender, an adopt-only group or any unregistered JID is refused without
+  sending. The message is formatted with `plainForChat`, split on sections and
+  chunked like any other reply; `sent: true` means the socket accepted every
+  part, repeated sends are not suppressed, and a partial failure reports how
+  many parts were accepted.
+- Added the `sendInSubagents` volatile switch (default on) on the settings page,
+  under a new Tools section of the Options tab with labels in `en`, `pt`, `es`
+  and `zh`. When off, delegated child sessions are refused and root sessions
+  keep sending. The send path never opens a turn or changes `sessions`,
+  `lastDm`, `lastAsker` or `sessionMenu`.
+- Outbound LID addressing is preserved: a registered direct route resolves to
+  its stored inbound chat JID (which may be `@lid`) before the configured JID,
+  and a configured or supplied `@lid` JID is accepted directly instead of being
+  rebuilt as `@s.whatsapp.net`. `notifyRoute` outside the route list follows
+  the same stored-chat-JID rule as `whatsapp_ask`.
+- Added quote routing. Accepted `whatsapp_send` message ids, the target chat
+  identity and the sending session are stored in the `sentMessages` map of
+  `state.json` with a 30-day TTL and a 1000-entry cap. A reply quoting one of
+  those messages runs as a user turn in the sending session, including a live
+  Web session outside the gateway workspace or a stored session resumed with
+  its header preset. The chat's bound session is not changed, an unquoted or
+  unknown quote keeps using the bound session, commands and inbound policy are
+  checked first, and an unavailable quoted session fails the turn instead of
+  falling back. A quoted `whatsapp_ask` question still answers the question;
+  quoting a `whatsapp_send` message takes priority over the single-question
+  fallback.
+- The plugin now publishes the bundled `chat-gateway` skill through a skill
+  provider when the host exposes the optional `skills` service. The skill file
+  at `skill/SKILL.md` documents `whatsapp_send`, `whatsapp_ask` and
+  `whatsapp_react`, the recipient and session rules, quote routing and usage
+  examples. The provider reads the file by mtime and a project or user copy
+  overrides the bundled entry.
+- Refreshed the TypeScript plugin scaffold (`engines.dsh`, canonical client
+  tsconfig and vendored `scripts/build-client.mjs`, starter client test) and
+  generalized tool registration into `src/tool-registration.ts`.
+- 250 tests, including send allowlist and LID resolution, quote routing across
+  workspaces and stored sessions, question precedence, the subagent toggle,
+  the skill provider and the new form metadata. The compliance suite
+  (`check-plugin.mjs`) passes with the two existing config-duplication warnings.
+
 ## 0.7.0 — 2026-12-18
 
 - Ported the host, the browser client and the tests to TypeScript. The host is

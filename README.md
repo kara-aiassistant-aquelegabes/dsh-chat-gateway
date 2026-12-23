@@ -32,7 +32,7 @@ see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
 
 ```sh
 # in the profile directory
-pnpm add github:<owner>/dsh-chat-gateway#v0.7.0
+pnpm add github:<owner>/dsh-chat-gateway#v0.8.0
 ```
 
 Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
@@ -40,9 +40,10 @@ Add `@kara/dsh-chat-gateway` to `dsh.profile.bundles` in the profile's
 `cordis.patch.yml`, which inserts the plugin row with the channel disabled, and
 the client half that renders the configuration page.
 
-Upgrading from 0.6.0 or earlier requires a restart: 0.7.0 moved the package
-entry to `dist/index.js` and the browser bundle to `dist/client.js`, and a
-running host keeps the entry path it resolved at boot.
+Upgrading from 0.7.0 or earlier requires a restart after the install so open
+sessions pick up the new `whatsapp_send` tool and the bundled skill; 0.7.0 also
+moved the package entry to `dist/index.js` and the browser bundle to
+`dist/client.js`, and a running host keeps the entry path it resolved at boot.
 
 ## Configuration page
 
