@@ -1,7 +1,7 @@
 {
   "name": "@kara/dsh-chat-gateway",
   "version": "0.7.0",
-  "description": "In-process WhatsApp channel for DeepSeek Harness: a preset per authorized chat, several groups with their own policy, reuse of a session the interface already holds, a whatsapp_ask tool any session can call to reach the operator (the phone then receives the closing sentence of the turn inside an editable wrapper, never the whole reply, and the result says whether the phone or the interface card answered), a /sessions and /set-session pair to bind a chat to any session of the workspace, model allow list and /model, localized reply templates, and one socket inside dsh web, all configured from the Plugins page.",
+  "description": "In-process WhatsApp channel for DeepSeek Harness: a preset per authorized chat, several groups with their own policy, reuse of a session the interface already holds, a whatsapp_ask tool any session can call to reach the operator (the phone then receives the closing sentence of the turn inside an editable wrapper, never the whole reply, and the result says whether the phone or the interface card answered), a fire-and-forget whatsapp_send tool for registered chats with quoted replies returning to the sending session, a bundled chat-gateway skill, a /sessions and /set-session pair to bind a chat to any session of the workspace, model allow list and /model, localized reply templates, and one socket inside dsh web, all configured from the Plugins page.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,12 +11,13 @@
       "default": "./dist/index.js"
     },
     "./client": "./dist/client.js",
-    "./locale/*.json": "./locale/*.json",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "dist",
     "config.json",
+    "skill",
     "cordis.patch.yml",
     "locale/*.json",
     "README.md",
@@ -25,7 +26,8 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=24"
+    "node": ">=24",
+    "dsh": ">=0.3.0-rc.1"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/build-client.mjs",

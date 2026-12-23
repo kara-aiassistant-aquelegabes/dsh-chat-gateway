@@ -36,6 +36,7 @@ export const TABS: TabDescriptor[] = [
 export const SECTIONS: SectionDescriptor[] = [
   { key: 'channel', labelKey: 'sectionChannel' },
   { key: 'groups', labelKey: 'sectionGroups' },
+  { key: 'tools', labelKey: 'sectionTools' },
 ];
 
 /**
@@ -83,6 +84,7 @@ export const FIELDS: FieldDefinition[] = [
   { key: 'foreignGroups', path: ['foreignGroups'], kind: 'select', labelKey: 'foreign', options: ['leave', 'ignore'], optionLabels: ['leave', 'ignore'], min: 0, max: 1, step: 1, tab: 'groups' },
   { key: 'groupContextMessages', path: ['groupContextMessages'], kind: 'number', labelKey: 'context', min: 0, max: 200, step: 1, tab: 'groups' },
   { key: 'mediaInGroups', path: ['mediaInGroups'], kind: 'boolean', labelKey: 'media', defaultValue: true, tab: 'options', section: 'groups' },
+  { key: 'sendInSubagents', path: ['sendInSubagents'], kind: 'boolean', labelKey: 'sendInSubagents', defaultValue: true, tab: 'options', section: 'tools' },
   { key: 'maxTurnsPerHour', path: ['maxTurnsPerHour'], kind: 'number', labelKey: 'maxTurns', min: 1, max: 600, step: 1, tab: 'limits' },
   { key: 'quietFrom', path: ['quietFrom'], kind: 'text', labelKey: 'quietFrom', min: 0, max: 16, step: 1, tab: 'limits' },
   { key: 'quietTo', path: ['quietTo'], kind: 'text', labelKey: 'quietTo', min: 0, max: 16, step: 1, tab: 'limits' },

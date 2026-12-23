@@ -9,11 +9,13 @@ Sessions appear in the DSH Web session list like any other session, inside the
 workspace tab you choose, so the whole exchange is auditable with the normal
 session log.
 
-Two things go past a plain chat channel. A session the Web interface already
-holds is reused instead of copied, so a restart keeps the same id and the same
-history. And any session can reach the operator on WhatsApp with `whatsapp_ask`,
-so a long task that needs a decision does not wait for somebody to look at the
-browser.
+Beyond a plain chat channel, a session the Web interface already holds is reused
+instead of copied, so a restart keeps the same id and the same history. Any
+session can reach the operator on WhatsApp with `whatsapp_ask`, so a long task
+that needs a decision does not wait for somebody to look at the browser.
+`whatsapp_send` sends a one-way message to a registered chat, and a reply quoting
+that message returns to the session that sent it. The plugin also ships the
+`chat-gateway` skill, which lists the tools and when to use each one.
 
 Built on the MIT work of [dsh-overdrive](https://github.com/temotee2103/dsh-overdrive);
 see [UPSTREAM.md](UPSTREAM.md) for exactly what came from there.
@@ -65,7 +67,7 @@ native input and the save action uses the native button.
 | Groups | `groupsText`, `adoptGroupsText`, `groupSendersText`, `foreignGroups`, group context |
 | Messages | the eighteen canned replies, and the list of variables they accept |
 | Group limits | hourly cap, silence window, react filter |
-| Options | the independent switches `enabled` and `mediaInGroups`, under the Channel and Groups headings |
+| Options | the independent switches `enabled`, `mediaInGroups` and `sendInSubagents`, under the Channel, Groups and Tools headings |
 
 | Field | Meaning |
 |---|---|
@@ -92,14 +94,16 @@ native input and the save action uses the native button.
 | `allowedModelsText` | Models the gateway may use, one `provider/model` per line. Empty allows every model. |
 | `adoptGroupsText` | Groups allowed to take back a session the Web interface already holds, one group JID per line. Empty adopts no group. |
 | `notifyRoute` | Route (number or LID) that receives the questions a session sends with `whatsapp_ask`. Empty turns the tool off. |
+| `sendInSubagents` | Let delegated child sessions call `whatsapp_send`. On by default; off refuses children and keeps root sessions. |
 | `askTimeoutMinutes` | How long the chat waits before the question moves to the Web interface. Default 30, capped at 1440. |
 | `bridgeReply` | What a chat receives from a session the gateway did not name, when that session asked a question there: `summary` (default) or `full`. |
 | `summaryMaxChars` | Longest summary sent to a chat, in characters. Default 600, range 80 to 3500. |
 | `message*` | The eighteen canned replies, each a template. See below. |
 
 A `jid` accepts a phone number in E.164 (`5511999999999`), a number with
-punctuation, a full JID (`5511999999999@s.whatsapp.net`) or the 15-digit linked
-identity WhatsApp sometimes uses. A group JID looks like
+punctuation, a full JID (`5511999999999@s.whatsapp.net`), a LID JID
+(`123456789012345@lid`) or the 15-digit linked identity WhatsApp sometimes uses.
+A group JID looks like
 `120363000000000000@g.us`. A message is matched against every identity it carries,
 so a route keeps working whichever form arrives.
 
@@ -448,6 +452,75 @@ The tool refuses four other situations instead of hanging:
 - a channel with no `notifyRoute`, or whose route never wrote to the bot (which is
   what gives the delivery target).
 
+## Sending a message without waiting
+
+`whatsapp_send` is a tool every session sees, chat or Web. It sends one
+fire-and-forget message and returns as soon as the socket accepts it:
+
+```json
+{
+  "jid": "5511999999999",
+  "text": "Release 0.8.0 published. The pin is updated."
+}
+```
+
+Only chats already registered in the gateway are accepted: a direct route from
+`routes` or `routesText`, an authorized group from `groupsText` or the legacy
+`groupJid`, and `notifyRoute` when configured. A number allowed only by
+`defaultDmPreset`, a group sender, an adopt-only group or any other number is
+refused without sending. A direct route resolves to the last inbound chat JID
+stored for it, so a LID-addressed chat sends to `@lid` and is never rebuilt as
+`@s.whatsapp.net`; without a stored JID it uses the configured route JID.
+`notifyRoute` outside the route list needs that stored chat JID before it can be
+used, the same rule `whatsapp_ask` follows.
+
+The message is formatted with `plainForChat`, split on sections and chunked like
+any other reply. `sent: true` means the socket accepted every part; it is not a
+delivery or read receipt. A disabled, paused or disconnected channel, an empty
+text or an unregistered target returns `sent: false` with an error. If a later
+part fails, the error says how many parts were already accepted and those ids
+stay mapped. Repeated identical sends are allowed and are not suppressed.
+
+`whatsapp_send` never opens a turn, never creates or resumes an agent for the
+sender, and never changes `sessions`, `lastDm`, `lastAsker` or `sessionMenu` in
+`state.json`. With `sendInSubagents` off, a delegated child session is refused
+and root sessions still send.
+
+## Quoting a sent message
+
+Each message accepted by `whatsapp_send` records its message id and the chat
+identity in the `sentMessages` map of `state.json`, linked to the session that
+sent it. Entries expire after 30 days and the map is capped at 1000 entries, so
+it survives a restart without growing forever.
+
+When a person replies on WhatsApp quoting one of those messages, the reply runs
+as a new user message in the session that sent the quoted message. The chat's
+bound session is not changed: a later message without a quote still goes there.
+The quoted session can be a live Web session outside the gateway workspace, or a
+stored session resumed with the preset recorded in its header. The gateway does
+not attach that session to the chat workspace, rename it, change its model or
+apply the chat tool restrictions. That session's reply goes back to the WhatsApp
+chat that quoted it, like any other chat turn.
+
+A message without a quote, or quoting an unknown or expired id, follows the
+chat's bound session. Commands with `/` always run in the bound session, and
+authorization, pause state, group policy and rate limits are checked before any
+quote routing. Quoting a `whatsapp_ask` question still answers that question;
+quoting a `whatsapp_send` message while a question is open routes to its sender
+session instead of being consumed by the single-question fallback. If the quoted
+session cannot be opened, the chat receives the configured turn-failure reply
+and the reason goes to the log; the message is not silently delivered to the
+bound session.
+
+## Bundled skill
+
+The plugin publishes the `chat-gateway` skill through the host skill registry
+when the `skills` service is available. The skill file lives in the package at
+`skill/SKILL.md` and is read on catalog lookup, so a lockstep update needs no
+separate install. It lists `whatsapp_send`, `whatsapp_ask` and `whatsapp_react`,
+the recipient and session rules, the quote behaviour and usage examples. A
+project or user copy with the same name overrides the bundled entry.
+
 ## Pairing
 
 1. Set `pairingPhone` to the account's own number and turn `pairingReset` on.
@@ -515,6 +588,11 @@ The socket sees every group the linked account belongs to, including ones outsid
 the allowlist; the plugin writes no message body to disk and, with
 `foreignGroups: leave`, leaves those groups.
 
+`whatsapp_send` accepts only configured destinations, and the quote map stores
+message ids, chat JIDs and session ids, never message bodies. Turning off
+`sendInSubagents` keeps delegated children from sending, and quote routing never
+changes the chat's persisted binding.
+
 The pairing credential in `authDir` is a full device credential. Treat that
 directory like a password.
 
@@ -539,16 +617,18 @@ live in `src/shared/message-defaults.ts`, shared by the host and the bundled
 client. The tests run under Node 24 type stripping and import the built
 modules from `dist/`.
 
-The suite has 220 cases and covers routing, identity matching, group policy,
+The suite has 250 cases and covers routing, identity matching, group policy,
 session ids and rotation, adoption of a live agent, question rendering and parsing,
 the expiry hand-off to the interface, model resolution, text shaping and section
-splitting, state and the channel lifecycle with no socket and no DSH process, plus
-the settings page contract: dictionary keys and placeholders across `en`, `pt`,
-`es` and `zh`, locale metadata files, tab and tabpanel semantics, searchable
-selects and multi-select, native switches, localized summary and the absence of
-raw selects and boolean checkboxes. The integration cases drive the real bridge
-and runtime through fake agents and use the pinned `@deepseek-ai/*` dev copies,
-which `npm ci` installs from the lockfile.
+splitting, fire-and-forget delivery and its allowlist, quote routing and session
+preservation, the bundled skill provider, state and the channel lifecycle with no
+socket and no DSH process, plus the settings page contract: dictionary keys and
+placeholders across `en`, `pt`, `es` and `zh`, locale metadata files, tab and
+tabpanel semantics, searchable selects and multi-select, native switches,
+localized summary and the absence of raw selects and boolean checkboxes. The
+integration cases drive the real bridge and runtime through fake agents and use
+the pinned `@deepseek-ai/*` dev copies, which `npm ci` installs from the
+lockfile.
 
 `README.md` and `CHANGELOG.md` are part of every change: a behaviour that lands
 without a line here is an unfinished change.

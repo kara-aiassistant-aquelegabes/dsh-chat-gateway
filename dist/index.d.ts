@@ -6,7 +6,8 @@
  * reconciles the live configuration every couple of seconds and starts, stops
  * or re-pairs the driver accordingly.
  */
-import type { ToolRegistryLike, UserQuestionsService } from './ask-registration.js';
+import type { SkillRegistryLike } from './skill.js';
+import type { ToolRegistryLike, UserQuestionsService } from './tool-registration.js';
 import type { WebServerLike } from './models-route.js';
 import type { RuntimeContext } from './runtime.js';
 import type { DriverStatus } from './types.js';
@@ -19,6 +20,7 @@ export interface PluginContext extends RuntimeContext {
     readonly inject?: (deps: readonly string[], callback: (child: PluginContext) => void) => unknown;
     readonly effect: (callback: () => unknown, label?: string) => unknown;
     readonly tools?: ToolRegistryLike;
+    readonly skills?: SkillRegistryLike;
     readonly webServer?: WebServerLike;
     readonly userQuestions?: UserQuestionsService;
 }

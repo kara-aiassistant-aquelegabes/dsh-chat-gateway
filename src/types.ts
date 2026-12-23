@@ -76,6 +76,7 @@ export interface ResolvedConfig {
   readonly defaultModel: ModelSelection | null;
   readonly adoptGroups: Set<string>;
   readonly notifyRoute: string;
+  readonly sendInSubagents: boolean;
   readonly askTimeoutMinutes: number;
   readonly bridgeReply: 'summary' | 'full';
   readonly summaryMaxChars: number;
@@ -173,6 +174,20 @@ export interface DriverFacade {
   status(): DriverStatus;
 }
 
+/** Input of the fire-and-forget send entry point. */
+export interface SendMessageInput {
+  readonly jid: string;
+  readonly text: string;
+  readonly sessionId: string;
+}
+
+/** Result returned by the fire-and-forget send entry point. */
+export interface SendMessageResult {
+  readonly sent: boolean;
+  readonly jid?: string;
+  readonly error?: string;
+}
+
 /** Full driver surface owned by the plugin lifecycle. */
 export interface WhatsAppDriver extends DriverFacade {
   start(): Promise<void>;
@@ -226,6 +241,12 @@ export interface EnsureAgentOptions {
   readonly titleFor?: (id: string) => string;
 }
 
+/** Options the bridge passes to runtime.ensureQuotedAgent. */
+export interface QuotedAgentOptions {
+  readonly kind: 'dm' | 'group';
+  readonly hooks?: ChatHooks;
+}
+
 /** One live agent owned (or adopted) by the runtime. */
 export interface AgentEntry {
   sessionId: string;
@@ -251,6 +272,7 @@ export interface RuntimeOptions {
 /** Public surface of the session runtime used by bridge and index. */
 export interface ChatRuntime {
   ensureAgent(sessionId: string, options: EnsureAgentOptions): Promise<AgentEntry>;
+  ensureQuotedAgent(sessionId: string, options: QuotedAgentOptions): Promise<AgentEntry>;
   destroyAgent(sessionId: string): Promise<boolean>;
   buildUserMessage(text: string, media?: InboundMedia | null): Promise<UserMessage>;
   onSessionEvent(callback: (sessionId: string, event: SessionEvent) => void): () => boolean;
@@ -334,6 +356,7 @@ export interface ChatBridge {
   handleInbound(record: InboundRecord): Promise<void>;
   wire(): void;
   send(jid: string, text: string): Promise<boolean>;
+  sendToRegistered(input: SendMessageInput): Promise<SendMessageResult>;
   ask(input: AskQuestionInput): Promise<AskAnswer>;
   isKnownGroup(groupJid: string): boolean;
   shouldLeaveForeignGroups(): boolean;

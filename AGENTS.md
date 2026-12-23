@@ -1,8 +1,9 @@
 # dsh-chat-gateway
 
 In-process WhatsApp channel for DSH: one Baileys socket, presets per chat and
-group, session reuse, the `whatsapp_ask` tool, chat commands and a settings
-page on the Plugins page.
+group, session reuse, the `whatsapp_ask` and `whatsapp_send` tools, quote
+routing back to the sending session, the bundled `chat-gateway` skill, chat
+commands and a settings page on the Plugins page.
 
 ## Project notes
 
@@ -33,7 +34,21 @@ page on the Plugins page.
 - Standards checks before a release:
 
   ```sh
+  node /root/.dsh/skills/dsh-plugin-standards/scripts/check-plugin.mjs /app/data/projects/dsh-chat-gateway
   node /root/.dsh/skills/dsh-plugin-standards/scripts/audit-plugin.mjs /app/data/projects/dsh-chat-gateway
   node /root/.dsh/skills/dsh-plugin-standards/scripts/check-form-schema.mjs /app/data/projects/dsh-chat-gateway
   node /root/.dsh/skills/dsh-plugin-standards/scripts/build-client.mjs --entry src/client/entry.ts --out dist/client.js --id @kara/dsh-chat-gateway --check
   ```
+
+<!-- folder-indexes:begin -->
+## Folder indexes
+
+- [scripts/AGENTS.md](scripts/AGENTS.md)
+- [src/AGENTS.md](src/AGENTS.md)
+- [src/bridge/AGENTS.md](src/bridge/AGENTS.md)
+- [src/client/AGENTS.md](src/client/AGENTS.md)
+- [src/client/locales/AGENTS.md](src/client/locales/AGENTS.md)
+- [src/drivers/AGENTS.md](src/drivers/AGENTS.md)
+- [src/runtime/AGENTS.md](src/runtime/AGENTS.md)
+- [test/AGENTS.md](test/AGENTS.md)
+<!-- folder-indexes:end -->

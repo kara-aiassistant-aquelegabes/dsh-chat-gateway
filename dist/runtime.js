@@ -7,6 +7,7 @@
  * hands the session and agent details to the focused runtime submodules.
  */
 import { buildUserMessage, destroyAgent, ensureAgent } from './runtime/agents.js';
+import { ensureQuotedAgent } from './runtime/quoted.js';
 import { listSessions, statSession } from './runtime/sessions.js';
 export { channelNote, imageMediaType } from './notes.js';
 export { buildReactTool } from './runtime/react-tool.js';
@@ -121,6 +122,7 @@ export function createRuntime(ctx, options) {
     }
     return {
         ensureAgent: (sessionId, agentOptions) => ensureAgent(deps, sessionId, agentOptions),
+        ensureQuotedAgent: (sessionId, quotedOptions) => ensureQuotedAgent(deps, sessionId, quotedOptions),
         destroyAgent: (sessionId) => destroyAgent(deps, sessionId),
         buildUserMessage: (text, media) => buildUserMessage(deps, text, media),
         onSessionEvent,

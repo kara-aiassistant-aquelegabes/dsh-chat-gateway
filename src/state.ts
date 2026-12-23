@@ -6,11 +6,26 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { tunables } from './config-loader.js';
+import { userFromJid } from './inbound.js';
 
 /** Numbering `/sessions` printed for one chat. */
 export interface SessionMenuEntry {
   readonly at: number;
   readonly ids: string[];
+}
+
+/** One outbound message linked to the session that sent it. */
+export interface SentMessageLink {
+  readonly session: string;
+  readonly jid: string;
+  readonly at: number;
+}
+
+/** One message id to record, before the timestamp is attached. */
+export interface SentMessageRecord {
+  readonly id: string;
+  readonly jid: string;
+  readonly session: string;
 }
 
 /** Shape of the persisted state file. */
@@ -21,6 +36,7 @@ export interface ChannelState {
   lastDm: Record<string, string>;
   lastAsker: Record<string, string>;
   sessionMenu: Record<string, SessionMenuEntry>;
+  sentMessages: Record<string, SentMessageLink>;
   authInvalid: { reason: string; at: string } | null;
   pairingStartedAt: string | null;
 }
@@ -49,6 +65,7 @@ export function readState(file: string): ChannelState {
       lastDm: mapAt<string>(root?.lastDm),
       lastAsker: mapAt<string>(root?.lastAsker),
       sessionMenu: mapAt<SessionMenuEntry>(root?.sessionMenu),
+      sentMessages: mapAt<SentMessageLink>(root?.sentMessages),
       authInvalid:
         authInvalid === null || authInvalid === undefined ? null : (authInvalid as { reason: string; at: string }),
       pairingStartedAt: typeof root?.pairingStartedAt === 'string' ? root.pairingStartedAt : null,
@@ -62,6 +79,7 @@ export function readState(file: string): ChannelState {
       lastDm: {},
       lastAsker: {},
       sessionMenu: {},
+      sentMessages: {},
       authInvalid: null,
       pairingStartedAt: null,
     };
@@ -232,4 +250,76 @@ export function sessionMenuFor(file: string, user: unknown): SessionMenuEntry | 
   const value = readState(file).sessionMenu[String(user ?? '').trim()];
   if (!value || !Array.isArray(value.ids) || value.ids.length === 0) return null;
   return { at: Number(value.at) || 0, ids: value.ids.map((id) => String(id)) };
+}
+
+/** Validate one stored outbound link, or return null when the shape is wrong. */
+function sentLinkAt(value: unknown): SentMessageLink | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entry = value as { readonly session?: unknown; readonly jid?: unknown; readonly at?: unknown };
+  const session = typeof entry.session === 'string' ? entry.session.trim() : '';
+  const jid = typeof entry.jid === 'string' ? entry.jid.trim() : '';
+  const at = Number(entry.at);
+  if (!session || !jid || !Number.isFinite(at)) return null;
+  return { session, jid, at };
+}
+
+/**
+ * Record the outbound message ids of one send and the session that sent them.
+ *
+ * The map is pruned by the configured TTL and entry limit before the write, so
+ * it stays bounded without a cleanup job.
+ */
+export function recordSentMessages(
+  file: string,
+  entries: readonly SentMessageRecord[],
+  now = Date.now(),
+): ChannelState | null {
+  const fresh = entries
+    .map((entry) => ({
+      id: String(entry.id ?? '').trim(),
+      jid: String(entry.jid ?? '').trim(),
+      session: String(entry.session ?? '').trim(),
+    }))
+    .filter((entry) => entry.id && entry.jid && entry.session);
+  if (fresh.length === 0) return null;
+  const state = readState(file);
+  const next: Record<string, SentMessageLink> = {};
+  for (const [id, raw] of Object.entries(state.sentMessages)) {
+    const link = sentLinkAt(raw);
+    if (!link || now - link.at > tunables.state.sentLinkTtlMs) continue;
+    next[id] = link;
+  }
+  for (const entry of fresh) next[entry.id] = { session: entry.session, jid: entry.jid, at: now };
+  const excess = Object.keys(next).length - tunables.state.sentLinkLimit;
+  if (excess > 0) {
+    const oldest = Object.entries(next)
+      .sort((left, right) => left[1].at - right[1].at)
+      .slice(0, excess)
+      .map(([id]) => id);
+    for (const id of oldest) delete next[id];
+  }
+  const updated: ChannelState = { ...state, sentMessages: next };
+  writeState(file, updated);
+  return updated;
+}
+
+/**
+ * Session that sent a quoted outbound message in this chat, or null.
+ *
+ * Matching the chat identity keeps a quoted id from another conversation from
+ * reaching the sender session.
+ */
+export function sentSessionFor(
+  file: string,
+  messageId: unknown,
+  chatIdentities: readonly unknown[],
+  now = Date.now(),
+): string | null {
+  const id = String(messageId ?? '').trim();
+  if (!id) return null;
+  const link = sentLinkAt(readState(file).sentMessages[id]);
+  if (!link || now - link.at > tunables.state.sentLinkTtlMs) return null;
+  const target = userFromJid(link.jid);
+  const matches = chatIdentities.some((identity) => String(identity ?? '') === target);
+  return matches ? link.session : null;
 }

@@ -16,6 +16,7 @@ import { createAsk } from './bridge/ask.js';
 import { createCommands } from './bridge/commands.js';
 import { createDelivery } from './bridge/delivery.js';
 import { createInbound } from './bridge/inbound.js';
+import { sendToRegistered } from './bridge/send.js';
 export { parseCommand } from './bridge/commands.js';
 /**
  * Create the bridge.
@@ -199,6 +200,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }) {
         handleInbound: inbound.handleInbound,
         wire,
         send: delivery.send,
+        sendToRegistered: (input) => sendToRegistered(state, input),
         ask: askApi.ask,
         isKnownGroup,
         shouldLeaveForeignGroups,

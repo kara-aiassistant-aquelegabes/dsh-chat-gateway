@@ -53,6 +53,11 @@ export function parseJid(input) {
             return null;
         return { kind: 'dm', user, jid: `${user}@s.whatsapp.net` };
     }
+    if (server === 'lid') {
+        if (user.length < 8 || user.length > 20)
+            return null;
+        return { kind: 'dm', user, jid: `${user}@lid` };
+    }
     return null;
 }
 /**

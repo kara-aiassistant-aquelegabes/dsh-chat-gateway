@@ -5,9 +5,12 @@
  * and the reaction tool registered, and the event feed wired back to the
  * runtime's bridge listeners.
  */
+import type { Agent } from '@deepseek-ai/dsh-agent';
 import type { UserMessage } from '@deepseek-ai/dsh-llm';
 import type { RuntimeDeps } from '../runtime.js';
 import type { AgentEntry, EnsureAgentOptions, InboundMedia } from '../types.js';
+/** Subscribe to the agent's own event feed and report errors under the chat id. */
+export declare function subscribeAgentEvents(deps: RuntimeDeps, sessionId: string, agent: Agent): unknown;
 /**
  * Attach a session to the workspace tab it should appear in, creating the
  * workspace when that path is not registered yet. Failures are logged only.

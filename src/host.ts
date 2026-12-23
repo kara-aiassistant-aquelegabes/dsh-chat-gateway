@@ -45,6 +45,23 @@ export const HOLDER: ChannelHolder = {
   log: null,
 };
 
+/** Narrow context surface used for optional host service lookups. */
+export interface ServiceLookup {
+  readonly get?: (name: string) => unknown;
+}
+
+/**
+ * Read one optional host service from the narrow plugin context.
+ *
+ * This is the boundary where an unknown lookup becomes a structural service
+ * type; call sites still guard the method they call.
+ */
+export function readService<T>(ctx: ServiceLookup, name: string): T | undefined {
+  if (typeof ctx.get !== 'function') return undefined;
+  const value = ctx.get(name);
+  return value === null || value === undefined ? undefined : (value as T);
+}
+
 /** Prefix one log line and send it to the installed logger or stdout. */
 export function log(text: string): void {
   (HOLDER.log ?? console.log)(`[chat-gateway] ${text}`);

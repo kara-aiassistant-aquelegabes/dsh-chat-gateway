@@ -17,6 +17,7 @@ import { createAsk } from './bridge/ask.js';
 import { createCommands } from './bridge/commands.js';
 import { createDelivery } from './bridge/delivery.js';
 import { createInbound } from './bridge/inbound.js';
+import { sendToRegistered } from './bridge/send.js';
 import type {
   AskAnswer,
   AskQuestionOption,
@@ -274,6 +275,7 @@ export function createBridge({ getSnapshot, runtime, driver, log }: BridgeOption
     handleInbound: inbound.handleInbound,
     wire,
     send: delivery.send,
+    sendToRegistered: (input) => sendToRegistered(state, input),
     ask: askApi.ask,
     isKnownGroup,
     shouldLeaveForeignGroups,

@@ -8,13 +8,14 @@
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { registerAskTool } from './ask-registration.js';
 import { createBridge } from './bridge.js';
 import { resolveConfig } from './config.js';
 import { tunables } from './config-loader.js';
 import { clearLiveSocket, driverFacade, HOLDER, log, reconcile, stateFileFor } from './host.js';
 import { registerModelsRoute } from './models-route.js';
 import { createRuntime } from './runtime.js';
+import { registerSkill } from './skill.js';
+import { registerTools } from './tool-registration.js';
 export { Config } from './config.js';
 export const name = 'kara-chat-gateway';
 /** The agents service is the hard dependency; everything else is optional. */
@@ -116,28 +117,29 @@ export function apply(ctx, rawConfig = {}) {
     const toolsNow = typeof ctx.get === 'function' ? ctx.get('tools') : ctx.tools;
     if (toolsNow?.register) {
         ctx.effect(() => {
-            const dispose = registerAskTool({ ctx, tools: toolsNow, getBridge: () => HOLDER.bridge, log });
+            const dispose = registerTools({ ctx, tools: toolsNow, getBridge: () => HOLDER.bridge, getSnapshot, log });
             return () => {
                 if (typeof dispose === 'function')
                     dispose();
             };
-        }, 'kara-chat-gateway: whatsapp_ask');
+        }, 'kara-chat-gateway: tools');
     }
     else if (typeof ctx.inject === 'function') {
         // `tools` may not be mounted yet when this plugin applies; wait for it.
         ctx.inject(['tools'], (child) => {
             child.effect(() => {
-                const dispose = registerAskTool({ ctx, tools: child.tools, getBridge: () => HOLDER.bridge, log });
+                const dispose = registerTools({ ctx, tools: child.tools, getBridge: () => HOLDER.bridge, getSnapshot, log });
                 return () => {
                     if (typeof dispose === 'function')
                         dispose();
                 };
-            }, 'kara-chat-gateway: whatsapp_ask');
+            }, 'kara-chat-gateway: tools');
         });
     }
     else {
-        log('the tool registry is unavailable; whatsapp_ask is not registered');
+        log('the tool registry is unavailable; whatsapp_ask and whatsapp_send are not registered');
     }
+    registerSkill(ctx, log);
     log(initial.enabled ? `channel enabled (authDir=${initial.authDir})` : 'disabled: enable the channel on Settings > Plugins');
     return { enabled: initial.enabled, authDir: initial.authDir, status: () => HOLDER.driver?.status() ?? null };
 }

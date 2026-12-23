@@ -12,8 +12,10 @@ import { dmSessionId, groupSessionId } from '../keys.js';
 import { formatModel, resolveModel } from '../models.js';
 import { renderTemplate } from '../messages.js';
 import { acquireTurn, countTurns, isPaused, sessionForChat, setLastDm } from '../state.js';
+import { maskPhone } from '../text.js';
 import { sessionTitleText } from '../titles.js';
 import { parseCommand } from './commands.js';
+import { quotedSessionFor } from './quote.js';
 /** Drop a repeated message id inside the duplicate window. */
 function duplicateDelivery(state, record) {
     // WhatsApp delivers the same message more than once in practice; the message
@@ -66,9 +68,8 @@ function resolveChatContext(state, snapshot, record) {
         : routeForAny(snapshot, senderIdentities)?.user ?? record.senderUser;
     const baseSessionId = record.group ? groupSessionId(canonicalUser) : dmSessionId(canonicalUser);
     // A rotated id survives the process: `/new` writes it to the state file.
-    const sessionId = state.sessionVariants.get(canonicalUser) ?? sessionForChat(state.stateFile(), canonicalUser) ?? baseSessionId;
-    state.lastInbound.set(sessionId, { jid: record.chatJid, key: record.key });
-    return { kind, senderIdentities, chatIdentities, canonicalUser, sessionId };
+    const boundSessionId = state.sessionVariants.get(canonicalUser) ?? sessionForChat(state.stateFile(), canonicalUser) ?? baseSessionId;
+    return { kind, senderIdentities, chatIdentities, canonicalUser, boundSessionId, sessionId: boundSessionId, quoted: false };
 }
 /** Remember the last chat an authorized direct route wrote from. */
 function storeLastDm(state, canonicalUser, record) {
@@ -175,8 +176,10 @@ async function startTurn(state, snapshot, record, context, decision) {
     const title = sessionTitleText({ jid: record.chatJid, sessionId, timeZone: snapshot.sessionTitleZone });
     /** Compute the title for the id the agent actually landed on. */
     const titleFor = (id) => sessionTitleText({ jid: record.chatJid, sessionId: id, timeZone: snapshot.sessionTitleZone });
-    const agent = await state.runtime
-        .ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection, title, titleFor })
+    const opened = context.quoted
+        ? state.runtime.ensureQuotedAgent(sessionId, { kind, hooks })
+        : state.runtime.ensureAgent(sessionId, { preset: decision.preset, label, kind, hooks, selection, title, titleFor });
+    const agent = await opened
         .catch(async (error) => {
         // One chat's failure: log it, tell the chat, keep the channel alive.
         const reason = error instanceof Error ? error.message : String(error);
@@ -219,8 +222,9 @@ export async function handleInbound(state, record, commands, askApi) {
     // Where a question sent by another session has to land; kept in the state file.
     if (!record.group && isAuthorizedSender)
         storeLastDm(state, canonicalUser, record);
+    const quotedSession = quotedSessionFor(state, record);
     // A reply to an open question answers another session's turn, not this chat's.
-    if (!record.group && (await askApi.captureAnswer(record)))
+    if (!quotedSession && !record.group && (await askApi.captureAnswer(record)))
         return;
     if (await handlePaused(state, record, snapshot, sessionId, canonicalUser, kind))
         return;
@@ -249,7 +253,12 @@ export async function handleInbound(state, record, commands, askApi) {
             return;
         }
     }
-    await startTurn(state, snapshot, record, chatContext, decision);
+    const targetContext = quotedSession && quotedSession !== sessionId ? { ...chatContext, sessionId: quotedSession, quoted: true } : chatContext;
+    state.lastInbound.set(targetContext.sessionId, { jid: record.chatJid, key: record.key });
+    if (targetContext.quoted) {
+        state.log(`quoted reply from ${maskPhone(record.chatJid)} routed to session ${targetContext.sessionId}`);
+    }
+    await startTurn(state, snapshot, record, targetContext, decision);
 }
 /** Build the inbound handler bound to one bridge instance. */
 export function createInbound(state, commands, askApi) {

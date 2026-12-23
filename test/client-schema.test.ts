@@ -63,20 +63,20 @@ function listTypeScriptFiles(dir: URL): URL[] {
   return files;
 }
 
-test('the form metadata exports 46 fields, six tabs and two sections', () => {
+test('the form metadata exports 47 fields, six tabs and three sections', () => {
   const helpers = loadClient().module.helpers;
-  assert.equal(helpers.FIELDS.length, 46);
+  assert.equal(helpers.FIELDS.length, 47);
   assert.equal(helpers.fields, helpers.FIELDS, 'fields is an alias of FIELDS');
   assert.equal(helpers.TABS.length, 6);
   assert.equal(helpers.tabs, helpers.TABS, 'tabs is an alias of TABS');
-  assert.equal(helpers.SECTIONS.length, 2);
+  assert.equal(helpers.SECTIONS.length, 3);
   assert.deepEqual(helpers.TABS.map((tab) => tab.value), ['channel', 'private', 'groups', 'messages', 'limits', 'options']);
   assert.deepEqual(
     helpers.TABS.map((tab) => tab.labelKey),
     ['tabChannel', 'tabPrivate', 'tabGroups', 'tabMessages', 'tabLimits', 'tabOptions'],
   );
-  assert.deepEqual(helpers.SECTIONS.map((section) => section.key), ['channel', 'groups']);
-  assert.deepEqual(helpers.SECTIONS.map((section) => section.labelKey), ['sectionChannel', 'sectionGroups']);
+  assert.deepEqual(helpers.SECTIONS.map((section) => section.key), ['channel', 'groups', 'tools']);
+  assert.deepEqual(helpers.SECTIONS.map((section) => section.labelKey), ['sectionChannel', 'sectionGroups', 'sectionTools']);
   assert.equal(new Set(helpers.TABS.map((tab) => tab.id)).size, 6);
   assert.equal(new Set(helpers.TABS.map((tab) => tab.panelId)).size, 6);
   for (const tab of helpers.TABS) {
@@ -188,16 +188,20 @@ test('the channel tab carries the session title zone and the model fields', () =
 test('the options tab holds the independent switches grouped by section', () => {
   const helpers = loadClient().module.helpers;
   const optionsFields = helpers.FIELDS.filter((field) => field.tab === 'options');
-  assert.deepEqual(optionsFields.map((field) => field.key), ['enabled', 'mediaInGroups']);
-  assert.deepEqual(optionsFields.map((field) => field.section), ['channel', 'groups']);
+  assert.deepEqual(optionsFields.map((field) => field.key), ['enabled', 'mediaInGroups', 'sendInSubagents']);
+  assert.deepEqual(optionsFields.map((field) => field.section), ['channel', 'groups', 'tools']);
   const enabled = optionsFields[0];
   const media = optionsFields[1];
+  const sendInSubagents = optionsFields[2];
   assert.ok(enabled);
   assert.ok(media);
+  assert.ok(sendInSubagents);
   assert.equal(enabled.kind, 'boolean');
   assert.equal(enabled.defaultValue, false);
   assert.equal(media.kind, 'boolean');
   assert.equal(media.defaultValue, true);
+  assert.equal(sendInSubagents.kind, 'boolean');
+  assert.equal(sendInSubagents.defaultValue, true);
   const byKey = new Map(helpers.FIELDS.map((field) => [field.key, field]));
   assert.equal(byKey.get('pairingReset')?.tab, 'channel');
   assert.equal(byKey.get('quietExceptMentions')?.tab, 'limits');
