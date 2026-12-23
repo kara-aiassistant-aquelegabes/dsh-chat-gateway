@@ -19,6 +19,7 @@ const zh: Record<UiDictionaryKey, string> = {
   tabOptions: '选项',
   sectionChannel: '频道',
   sectionGroups: '群组',
+  sectionTools: '工具',
   intro:
     '每个授权号码都运行自己的预设。只有为群组列出的发送者才能触发群组回合；其他人即使提及机器人也会被忽略。更改在两秒内生效，无需重启。',
   enabled: '启用频道',
@@ -53,6 +54,7 @@ const zh: Record<UiDictionaryKey, string> = {
   foreign: '其他群组',
   context: '作为上下文注入的群组消息',
   media: '处理群组中的图片',
+  sendInSubagents: '允许子代理发送 WhatsApp 消息',
   maxTurns: '每个聊天每小时的回合数',
   quietFrom: '静默开始',
   quietTo: '静默结束',

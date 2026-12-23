@@ -62,6 +62,8 @@ export function parseTunables(raw) {
         }),
         state: Object.freeze({
             turnWindowMs: positiveInteger(state, 'state', 'turnWindowMs'),
+            sentLinkTtlMs: positiveInteger(state, 'state', 'sentLinkTtlMs'),
+            sentLinkLimit: positiveInteger(state, 'state', 'sentLinkLimit'),
         }),
         text: Object.freeze({
             chunkLimit: positiveInteger(text, 'text', 'chunkLimit'),

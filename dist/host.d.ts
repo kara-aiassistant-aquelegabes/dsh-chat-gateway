@@ -26,6 +26,17 @@ export interface ChannelHolder {
  * plugin, and a plugin restart must not drop a healthy socket.
  */
 export declare const HOLDER: ChannelHolder;
+/** Narrow context surface used for optional host service lookups. */
+export interface ServiceLookup {
+    readonly get?: (name: string) => unknown;
+}
+/**
+ * Read one optional host service from the narrow plugin context.
+ *
+ * This is the boundary where an unknown lookup becomes a structural service
+ * type; call sites still guard the method they call.
+ */
+export declare function readService<T>(ctx: ServiceLookup, name: string): T | undefined;
 /** Prefix one log line and send it to the installed logger or stdout. */
 export declare function log(text: string): void;
 /** A stable facade so a bridge never holds a stale driver instance. */

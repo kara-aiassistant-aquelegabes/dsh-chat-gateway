@@ -182,8 +182,16 @@ test('the dictionaries keep matching keys and placeholders across en, pt, es and
   assert.deepEqual(Object.keys(dictionaries).sort(), ['en', 'es', 'pt', 'zh']);
   const en = dictionaries.en;
   const enKeys = Object.keys(en).sort();
-  assert.equal(enKeys.length, 111, 'the four dictionaries carry 111 keys');
-  for (const key of ['tabOptions', 'sectionChannel', 'sectionGroups', 'sessionTitleZone', 'sessionTitleZoneHint']) {
+  assert.equal(enKeys.length, 113, 'the four dictionaries carry 113 keys');
+  for (const key of [
+    'tabOptions',
+    'sectionChannel',
+    'sectionGroups',
+    'sectionTools',
+    'sessionTitleZone',
+    'sessionTitleZoneHint',
+    'sendInSubagents',
+  ]) {
     assert.ok(enKeys.includes(key), `${key} exists`);
   }
   for (const locale of UI_LOCALES) {

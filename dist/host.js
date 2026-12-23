@@ -28,6 +28,18 @@ export const HOLDER = {
     timer: null,
     log: null,
 };
+/**
+ * Read one optional host service from the narrow plugin context.
+ *
+ * This is the boundary where an unknown lookup becomes a structural service
+ * type; call sites still guard the method they call.
+ */
+export function readService(ctx, name) {
+    if (typeof ctx.get !== 'function')
+        return undefined;
+    const value = ctx.get(name);
+    return value === null || value === undefined ? undefined : value;
+}
 /** Prefix one log line and send it to the installed logger or stdout. */
 export function log(text) {
     (HOLDER.log ?? console.log)(`[chat-gateway] ${text}`);

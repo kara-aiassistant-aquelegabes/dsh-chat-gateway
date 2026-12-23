@@ -25,6 +25,8 @@ export interface HostTunables {
 /** Turn accounting window of the persisted state. */
 export interface StateTunables {
     readonly turnWindowMs: number;
+    readonly sentLinkTtlMs: number;
+    readonly sentLinkLimit: number;
 }
 /** Limits of the chat text formatter. */
 export interface TextTunables {

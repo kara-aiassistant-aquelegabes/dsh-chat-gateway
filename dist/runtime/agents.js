@@ -99,7 +99,7 @@ function buildSetup(deps, config) {
     };
 }
 /** Subscribe to the agent's own event feed and report errors under the chat id. */
-function subscribeAgentEvents(deps, sessionId, agent) {
+export function subscribeAgentEvents(deps, sessionId, agent) {
     const source = agentEventSource(agent);
     const stopAgentEvents = source?.on?.('session/event', (_session, event) => {
         deps.publish(sessionId, asSessionEvent(event));

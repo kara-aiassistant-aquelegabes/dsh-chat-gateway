@@ -88,6 +88,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     allowedModelsText: z<string, string, "volatile-defined">;
     adoptGroupsText: z<string, string, "volatile-defined">;
     notifyRoute: z<string, string, "volatile-defined">;
+    sendInSubagents: z<boolean, boolean, "volatile-defined">;
     askTimeoutMinutes: z<number, number, "volatile-defined">;
     bridgeReply: z<"summary" | "full", "summary" | "full", "volatile-defined">;
     summaryMaxChars: z<number, number, "volatile-defined">;
@@ -148,6 +149,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     allowedModelsText: z<string, string, "volatile-defined">;
     adoptGroupsText: z<string, string, "volatile-defined">;
     notifyRoute: z<string, string, "volatile-defined">;
+    sendInSubagents: z<boolean, boolean, "volatile-defined">;
     askTimeoutMinutes: z<number, number, "volatile-defined">;
     bridgeReply: z<"summary" | "full", "summary" | "full", "volatile-defined">;
     summaryMaxChars: z<number, number, "volatile-defined">;

@@ -1,12 +1,14 @@
 /**
- * Registration of the whatsapp_ask tool on the plugin context.
+ * Registration of the gateway tools on the plugin context.
  *
- * The tool lives on this plugin's context, so every session sees it; the
+ * The tools live on this plugin's context, so every session sees them; the
  * bridge is read at call time because a remount replaces it.
  */
 
+import { readService } from './host.js';
+import { buildSendTool } from './send-tool.js';
 import { buildAskTool } from './tools.js';
-import type { AskAgent, AskAnswer, AskToolRegistry, ChatBridge, EscalateInput } from './types.js';
+import type { AskAgent, AskAnswer, AskToolRegistry, ChatBridge, EscalateInput, ResolvedConfig } from './types.js';
 
 /** Tool registry surface the plugin registers against. */
 export interface ToolRegistryLike {
@@ -34,18 +36,19 @@ export interface UserQuestionsService {
   ask?(input: unknown): Promise<UserQuestionsAnswer | null | undefined> | UserQuestionsAnswer | null | undefined;
 }
 
-/** Plugin context surface the ask registration reads. */
+/** Plugin context surface the tool registration reads. */
 export interface AskRegistrationContext {
   readonly get?: (name: string) => unknown;
   readonly agents?: AskToolRegistry;
   readonly userQuestions?: UserQuestionsService;
 }
 
-/** Options of registerAskTool. */
-export interface RegisterAskToolOptions {
+/** Options of registerTools. */
+export interface RegisterToolsOptions {
   readonly ctx: AskRegistrationContext;
   readonly tools?: ToolRegistryLike | null;
   readonly getBridge: () => ChatBridge | null;
+  readonly getSnapshot: () => ResolvedConfig;
   readonly log: (text: string) => void;
 }
 
@@ -54,8 +57,7 @@ function buildDescribeSession(ctx: AskRegistrationContext) {
   return (agent: AskAgent): string => {
     const session = agent?.session;
     try {
-      const titleService =
-        typeof ctx.get === 'function' ? (ctx.get('sessionTitle') as SessionTitleService | undefined) : undefined;
+      const titleService = readService<SessionTitleService>(ctx, 'sessionTitle');
       const current = titleService?.get?.(session);
       const title = String(typeof current === 'string' ? current : current?.title ?? '').trim();
       if (title) return title;
@@ -75,10 +77,7 @@ function buildDescribeSession(ctx: AskRegistrationContext) {
  */
 function buildEscalate(ctx: AskRegistrationContext, log: (text: string) => void) {
   return async ({ question, detail, options, multiSelect, agent, signal }: EscalateInput): Promise<AskAnswer | null> => {
-    const userQuestions =
-      typeof ctx.get === 'function'
-        ? (ctx.get('userQuestions') as UserQuestionsService | undefined)
-        : ctx.userQuestions;
+    const userQuestions = readService<UserQuestionsService>(ctx, 'userQuestions') ?? ctx.userQuestions;
     const askUser = userQuestions?.ask;
     if (!askUser || !agent) {
       log('the question expired in the chat and userQuestions is unavailable; the turn goes on without it');
@@ -107,18 +106,18 @@ function buildEscalate(ctx: AskRegistrationContext, log: (text: string) => void)
   };
 }
 
-/** Register the whatsapp_ask tool on the given tool registry. */
-export function registerAskTool({ ctx, tools, getBridge, log }: RegisterAskToolOptions): unknown {
+/** Register the gateway tools on the given tool registry. */
+export function registerTools({ ctx, tools, getBridge, getSnapshot, log }: RegisterToolsOptions): (() => void) | undefined {
   if (!tools) {
-    log('the tool registry is unavailable; whatsapp_ask is not registered');
+    log('the tool registry is unavailable; whatsapp_ask and whatsapp_send are not registered');
     return undefined;
   }
   const register = tools.register;
   if (!register) {
-    log('the tool registry is unavailable; whatsapp_ask is not registered');
+    log('the tool registry is unavailable; whatsapp_ask and whatsapp_send are not registered');
     return undefined;
   }
-  return register.call(
+  const askDispose = register.call(
     tools,
     buildAskTool({
       ask: (input) => {
@@ -134,4 +133,23 @@ export function registerAskTool({ ctx, tools, getBridge, log }: RegisterAskToolO
       log,
     }),
   );
+  const sendDispose = register.call(
+    tools,
+    buildSendTool({
+      send: (input) => {
+        const bridge = getBridge();
+        if (typeof bridge?.sendToRegistered !== 'function') {
+          return Promise.resolve({ sent: false, error: 'the channel is not ready' });
+        }
+        return bridge.sendToRegistered(input);
+      },
+      registry: ctx.agents,
+      subagentsAllowed: () => getSnapshot().sendInSubagents,
+      log,
+    }),
+  );
+  return () => {
+    if (typeof sendDispose === 'function') sendDispose();
+    if (typeof askDispose === 'function') askDispose();
+  };
 }

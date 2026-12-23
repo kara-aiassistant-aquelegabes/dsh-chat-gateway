@@ -61,6 +61,7 @@ var en = {
   tabOptions: "Options",
   sectionChannel: "Channel",
   sectionGroups: "Groups",
+  sectionTools: "Tools",
   intro: "Each authorized number runs its own preset. Only the senders listed for a group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.",
   enabled: "Channel enabled",
   locale: "Language of the default replies",
@@ -94,6 +95,7 @@ var en = {
   foreign: "Other groups",
   context: "Group messages injected as context",
   media: "Process images in the group",
+  sendInSubagents: "Allow subagent sessions to send WhatsApp messages",
   maxTurns: "Turns per chat per hour",
   quietFrom: "Silence starts",
   quietTo: "Silence ends",
@@ -177,6 +179,7 @@ var es = {
   tabOptions: "Opciones",
   sectionChannel: "Canal",
   sectionGroups: "Grupos",
+  sectionTools: "Herramientas",
   intro: "Cada n\xFAmero autorizado corre con su preset. Solo los remitentes listados para un grupo disparan un turno en \xE9l; cualquier otro es ignorado aunque mencione al bot. El cambio se aplica en hasta dos segundos, sin reiniciar.",
   enabled: "Canal activo",
   locale: "Idioma de las respuestas por defecto",
@@ -210,6 +213,7 @@ var es = {
   foreign: "Otros grupos",
   context: "Mensajes del grupo inyectados como contexto",
   media: "Procesar im\xE1genes en el grupo",
+  sendInSubagents: "Permitir que subagentes env\xEDen mensajes por WhatsApp",
   maxTurns: "Turnos por chat por hora",
   quietFrom: "El silencio empieza",
   quietTo: "El silencio termina",
@@ -293,6 +297,7 @@ var pt = {
   tabOptions: "Opcoes",
   sectionChannel: "Canal",
   sectionGroups: "Grupos",
+  sectionTools: "Ferramentas",
   intro: "Cada numero autorizado roda com o preset dele. So os remetentes listados para um grupo disparam turno nele; qualquer outro e ignorado mesmo mencionando o bot. A mudanca vale em ate dois segundos, sem reiniciar.",
   enabled: "Canal ligado",
   locale: "Idioma das mensagens padrao",
@@ -326,6 +331,7 @@ var pt = {
   foreign: "Outros grupos",
   context: "Mensagens do grupo injetadas como contexto",
   media: "Processar imagens no grupo",
+  sendInSubagents: "Permitir que subagentes enviem mensagens pelo WhatsApp",
   maxTurns: "Turnos por chat por hora",
   quietFrom: "Silencio comeca",
   quietTo: "Silencio termina",
@@ -409,6 +415,7 @@ var zh = {
   tabOptions: "\u9009\u9879",
   sectionChannel: "\u9891\u9053",
   sectionGroups: "\u7FA4\u7EC4",
+  sectionTools: "\u5DE5\u5177",
   intro: "\u6BCF\u4E2A\u6388\u6743\u53F7\u7801\u90FD\u8FD0\u884C\u81EA\u5DF1\u7684\u9884\u8BBE\u3002\u53EA\u6709\u4E3A\u7FA4\u7EC4\u5217\u51FA\u7684\u53D1\u9001\u8005\u624D\u80FD\u89E6\u53D1\u7FA4\u7EC4\u56DE\u5408\uFF1B\u5176\u4ED6\u4EBA\u5373\u4F7F\u63D0\u53CA\u673A\u5668\u4EBA\u4E5F\u4F1A\u88AB\u5FFD\u7565\u3002\u66F4\u6539\u5728\u4E24\u79D2\u5185\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
   enabled: "\u542F\u7528\u9891\u9053",
   locale: "\u9ED8\u8BA4\u56DE\u590D\u7684\u8BED\u8A00",
@@ -442,6 +449,7 @@ var zh = {
   foreign: "\u5176\u4ED6\u7FA4\u7EC4",
   context: "\u4F5C\u4E3A\u4E0A\u4E0B\u6587\u6CE8\u5165\u7684\u7FA4\u7EC4\u6D88\u606F",
   media: "\u5904\u7406\u7FA4\u7EC4\u4E2D\u7684\u56FE\u7247",
+  sendInSubagents: "\u5141\u8BB8\u5B50\u4EE3\u7406\u53D1\u9001 WhatsApp \u6D88\u606F",
   maxTurns: "\u6BCF\u4E2A\u804A\u5929\u6BCF\u5C0F\u65F6\u7684\u56DE\u5408\u6570",
   quietFrom: "\u9759\u9ED8\u5F00\u59CB",
   quietTo: "\u9759\u9ED8\u7ED3\u675F",
@@ -641,7 +649,8 @@ var TABS = [
 ];
 var SECTIONS = [
   { key: "channel", labelKey: "sectionChannel" },
-  { key: "groups", labelKey: "sectionGroups" }
+  { key: "groups", labelKey: "sectionGroups" },
+  { key: "tools", labelKey: "sectionTools" }
 ];
 var VARIABLES = [
   { name: "connected_status", en: "connection state, yes or no", "pt-BR": "estado da conexao, sim ou nao", es: "estado de la conexion, si o no" },
@@ -681,6 +690,7 @@ var FIELDS = [
   { key: "foreignGroups", path: ["foreignGroups"], kind: "select", labelKey: "foreign", options: ["leave", "ignore"], optionLabels: ["leave", "ignore"], min: 0, max: 1, step: 1, tab: "groups" },
   { key: "groupContextMessages", path: ["groupContextMessages"], kind: "number", labelKey: "context", min: 0, max: 200, step: 1, tab: "groups" },
   { key: "mediaInGroups", path: ["mediaInGroups"], kind: "boolean", labelKey: "media", defaultValue: true, tab: "options", section: "groups" },
+  { key: "sendInSubagents", path: ["sendInSubagents"], kind: "boolean", labelKey: "sendInSubagents", defaultValue: true, tab: "options", section: "tools" },
   { key: "maxTurnsPerHour", path: ["maxTurnsPerHour"], kind: "number", labelKey: "maxTurns", min: 1, max: 600, step: 1, tab: "limits" },
   { key: "quietFrom", path: ["quietFrom"], kind: "text", labelKey: "quietFrom", min: 0, max: 16, step: 1, tab: "limits" },
   { key: "quietTo", path: ["quietTo"], kind: "text", labelKey: "quietTo", min: 0, max: 16, step: 1, tab: "limits" },

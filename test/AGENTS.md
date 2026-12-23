@@ -7,15 +7,22 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `harness` | 143-316 | `overrides: HarnessOverrides = {}, options: HarnessBuildOptions = {}` | Build the whole inbound path with fakes: no socket, no DSH process. |
-| `harness.snapshot` | 256-276 | none | Resolve the current configuration snapshot the runtime and bridge read. |
-| `harness.cleanup` | 293-296 | none | Remove the temporary credential and state directory unless it is shared. |
-| `nextKey` | 322-325 | none | Return one fresh message id for a fake delivery. |
-| `dm` | 328-346 | `senderUser: string, text = 'oi'` | Build one direct-message inbound record from the sender's number. |
-| `groupMessage` | 349-369 | `senderUser: string, text: string, extra: Partial<InboundRecord> = {}` | Build one group inbound record, with optional fields such as mentions. |
-| `hostAgent` | 375-387 | `sessionId: string, { cwd = '/app/data' }: { cwd?: string } = {}` | A fake agent the host holds for a session: a live write handle in the Web interface looks exactly like this from inside the process. |
-| `tick` | 390-390 | none | Wait a short beat so asynchronous listeners settle before assertions. |
-| `emit` | 393-397 | `h: BridgeHarness, sessionId: string, event: TestSessionEvent` | Deliver one session event to the bridge as the runtime listener would. |
+| `harness` | 90-284 | `overrides: HarnessOverrides = {}, options: HarnessBuildOptions = {}` | Build the whole inbound path with fakes: no socket, no DSH process. |
+| `harness.snapshot` | 224-244 | none | Resolve the current configuration snapshot the runtime and bridge read. |
+| `harness.cleanup` | 261-264 | none | Remove the temporary credential and state directory unless it is shared. |
+| `nextKey` | 290-293 | none | Return one fresh message id for a fake delivery. |
+| `dm` | 296-314 | `senderUser: string, text = 'oi'` | Build one direct-message inbound record from the sender's number. |
+| `groupMessage` | 317-337 | `senderUser: string, text: string, extra: Partial<InboundRecord> = {}` | Build one group inbound record, with optional fields such as mentions. |
+| `hostAgent` | 343-355 | `sessionId: string, { cwd = '/app/data' }: { cwd?: string } = {}` | A fake agent the host holds for a session: a live write handle in the Web interface looks exactly like this from inside the process. |
+| `tick` | 358-358 | none | Wait a short beat so asynchronous listeners settle before assertions. |
+| `emit` | 361-365 | `h: BridgeHarness, sessionId: string, event: TestSessionEvent` | Deliver one session event to the bridge as the runtime listener would. |
+
+### `bridge-send.test.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `stateFile` | 13-15 | `h: BridgeHarness` | State file paired with one harness. |
+| `send` | 18-22 | `h: BridgeHarness, jid: string, text: string, sessionId = 'web-send-1'` | Run one send and return its result and the state snapshot around it. |
 
 ### `client-harness.ts`
 
@@ -64,9 +71,9 @@
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
 | `tabpanelOf` | 27-33 | `rendered: unknown` | Find the single tabpanel of a rendered page, failing when missing. |
-| `translate` | 223-223 | `key: string` | Build the fake translator that prefixes every key. |
-| `mutate` | 263-266 | `ops: readonly unknown[], revision: number \| undefined` | Record the save call and resolve with the accepted flag. |
-| `mutate` | 297-298 | none | Resolve or reject a save to drive the refused and failed statuses. |
+| `translate` | 235-235 | `key: string` | Build the fake translator that prefixes every key. |
+| `mutate` | 275-278 | `ops: readonly unknown[], revision: number \| undefined` | Record the save call and resolve with the accepted flag. |
+| `mutate` | 309-310 | none | Resolve or reject a save to drive the refused and failed statuses. |
 
 ### `client-schema.test.ts`
 
@@ -81,7 +88,7 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `sample` | 7-34 | `overrides: Record<string, Record<string, unknown>> = {}` | Minimal valid config.json object with one value overridden per section. |
+| `sample` | 7-39 | `overrides: Record<string, Record<string, unknown>> = {}` | Minimal valid config.json object with one value overridden per section. |
 
 ### `config.test.ts`
 
@@ -108,6 +115,22 @@
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
 | `dir` | 19-22 | none | Temporary state directory paired with its recursive cleanup. |
+
+### `quote-route.test.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `stateFile` | 16-18 | `h: BridgeHarness` | State file paired with one harness. |
+| `messageText` | 21-23 | `value: unknown` | Readable text of one recorded followup message, used for assertions. |
+
+### `send-tool.test.ts`
+
+| Function | Lines | Parameters | Description |
+| --- | --- | --- | --- |
+| `liveAgent` | 32-34 | `sessionId: string` | Minimal live agent fixture exposing only the session header the tool reads. |
+| `call` | 37-45 | `toolDef: ToolDefinition, args: Record<string, unknown>, agent: AskAgent \| undefined, signal: AbortSignal = new AbortController().signal` | Execute the tool with the minimal run context the tests need. |
+| `rootsRegistry` | 48-50 | `roots: readonly AskAgent[]` | Registry stub with the given roots. |
+| `send` | 117-120 | none | Count one send attempt and report success. |
 
 ### `tools.test.ts`
 

@@ -39,10 +39,10 @@
 
 | Function | Lines | Parameters | Description |
 | --- | --- | --- | --- |
-| `tableFor` | 125-130 | `locale: unknown` | Default reply table for one content locale, falling back to Portuguese. |
-| `isDefaultText` | 139-143 | `messageKey: string, text: unknown` | Whether a stored text is empty or still one of the shipped defaults. |
-| `defaultText` | 152-154 | `messageKey: string, locale: unknown` | Default text of a reply in one content locale. |
-| `formatText` | 164-174 | `t: Translate \| undefined, key: string, params?: Record<string, unknown>` | Replace `{name}` placeholders when a translator ignores params. |
+| `tableFor` | 127-132 | `locale: unknown` | Default reply table for one content locale, falling back to Portuguese. |
+| `isDefaultText` | 141-145 | `messageKey: string, text: unknown` | Whether a stored text is empty or still one of the shipped defaults. |
+| `defaultText` | 154-156 | `messageKey: string, locale: unknown` | Default text of a reply in one content locale. |
+| `formatText` | 166-176 | `t: Translate \| undefined, key: string, params?: Record<string, unknown>` | Replace `{name}` placeholders when a translator ignores params. |
 
 ### `searchable-multi-select.ts`
 
@@ -72,3 +72,9 @@
 | `resolveLocale` | 27-32 | `value: unknown` | Resolve the stored content locale for the variable descriptions. |
 | `VariablesPanel` | 40-61 | `{ tr: panelTr, locale: panelLocale }: VariablesPanelProps` | Render the placeholder table of the Messages tab. |
 <!-- agents-index:end -->
+
+<!-- folder-indexes:begin -->
+## Folder indexes
+
+- [src/client/locales/AGENTS.md](locales/AGENTS.md)
+<!-- folder-indexes:end -->

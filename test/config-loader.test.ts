@@ -27,7 +27,12 @@ function sample(overrides: Record<string, Record<string, unknown>> = {}): unknow
       ...overrides.runtime,
     },
     host: { reconcileMs: 2000, ...overrides.host },
-    state: { turnWindowMs: 3600000, ...overrides.state },
+    state: {
+      turnWindowMs: 3600000,
+      sentLinkTtlMs: 2592000000,
+      sentLinkLimit: 1000,
+      ...overrides.state,
+    },
     text: { chunkLimit: 3500, lineLimit: 80, ...overrides.text },
     whatsapp: { maxImageBytes: 8388608, reconnectMinMs: 3000, reconnectMaxMs: 60000, ...overrides.whatsapp },
   };

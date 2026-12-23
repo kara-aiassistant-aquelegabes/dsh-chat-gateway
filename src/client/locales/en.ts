@@ -17,6 +17,7 @@ const en = {
   tabOptions: 'Options',
   sectionChannel: 'Channel',
   sectionGroups: 'Groups',
+  sectionTools: 'Tools',
   intro:
     'Each authorized number runs its own preset. Only the senders listed for a group can trigger a group turn; anyone else is ignored even when mentioning the bot. Changes apply within two seconds, without restarting.',
   enabled: 'Channel enabled',
@@ -51,6 +52,7 @@ const en = {
   foreign: 'Other groups',
   context: 'Group messages injected as context',
   media: 'Process images in the group',
+  sendInSubagents: 'Allow subagent sessions to send WhatsApp messages',
   maxTurns: 'Turns per chat per hour',
   quietFrom: 'Silence starts',
   quietTo: 'Silence ends',

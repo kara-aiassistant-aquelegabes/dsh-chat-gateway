@@ -34,6 +34,10 @@ test('parseJid strips the device suffix and reads group JIDs', () => {
   const group = parseJid(`${GROUP}@g.us`);
   assert.equal(group?.kind, 'group');
   assert.equal(group?.user, GROUP);
+  const lid = parseJid('123456789012345@lid');
+  assert.equal(lid?.kind, 'dm');
+  assert.equal(lid?.user, '123456789012345');
+  assert.equal(lid?.jid, '123456789012345@lid');
 });
 
 test('parseJid rejects what WhatsApp would not deliver to', () => {
@@ -175,11 +179,18 @@ test('routeFor falls back to the default preset and refuses the rest', () => {
 test('Config exposes the documented defaults', () => {
   const parsed = Config({});
   assert.equal(readField(parsed.enabled), false);
+  assert.equal(readField(parsed.sendInSubagents), true);
   assert.equal(readField(parsed.groupMode), 'mention');
   assert.equal(readField(parsed.foreignGroups), 'leave');
   assert.equal(readField(parsed.maxTurnsPerHour), 20);
   assert.equal(readField(parsed.multiField), undefined);
   assert.equal(readField(parsed.locale), 'en');
+});
+
+test('sendInSubagents defaults to true and follows a false override', () => {
+  assert.equal(resolveConfig({ routes: [] }).sendInSubagents, true);
+  assert.equal(resolveConfig({ routes: [], sendInSubagents: false }).sendInSubagents, false);
+  assert.equal(resolveConfig({ routes: [], sendInSubagents: { get: () => false } }).sendInSubagents, false);
 });
 
 test('the locale picks the default reply text', () => {
